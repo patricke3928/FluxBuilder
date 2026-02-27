@@ -695,8 +695,40 @@ function moveLayer(id, dir) {
   commitHistorySnapshot();
 }
 
-function pluginPreviewCard(plugin) {
-  return `<div class="plugin-item"><div class="plugin-top"><p class="plugin-name">${pluginLabel[plugin]}</p><button class="icon-btn" data-apply-plugin="${plugin}">Use</button></div><div class="plugin-demo ${pluginClass(plugin)}">${pluginLabel[plugin]}</div><p class="plugin-hint">${pluginHint[plugin] || "Эффект"}</p></div>`;
+function pluginPreviewElement(el) {
+  const sample = normalizeElement({
+    ...el,
+    x: 0,
+    y: 0,
+    rotation: 0,
+    w: 92,
+    h: 34,
+    hidden: false,
+    locked: false,
+    plugin: "none",
+  });
+
+  if (sample.type === "circle") {
+    sample.w = 34;
+    sample.h = 34;
+  }
+  if (sample.type === "star") {
+    sample.w = 40;
+    sample.h = 40;
+  }
+  if (sample.type === "text") {
+    sample.text = sample.text || "Sample text";
+  }
+  if (sample.type === "image") {
+    sample.w = 92;
+    sample.h = 34;
+  }
+
+  return `<div class="plugin-demo-el">${renderElementContent(sample, true)}</div>`;
+}
+
+function pluginPreviewCard(plugin, el) {
+  return `<div class="plugin-item"><div class="plugin-top"><p class="plugin-name">${pluginLabel[plugin]}</p><button class="icon-btn" data-apply-plugin="${plugin}">Use</button></div><div class="plugin-demo ${pluginClass(plugin)}">${pluginPreviewElement(el)}</div><p class="plugin-hint">${pluginHint[plugin] || "Эффект"}</p></div>`;
 }
 
 function renderInspector() {
@@ -765,7 +797,7 @@ function renderInspector() {
   const fontOptions = Object.entries(fontCatalog)
     .map(([id, item]) => `<option value="${id}" ${el.font === id ? "selected" : ""}>${item.label}</option>`)
     .join("");
-  const pluginItems = (pluginCatalog[el.type] || ["none"]).map(pluginPreviewCard).join("");
+  const pluginItems = (pluginCatalog[el.type] || ["none"]).map((p) => pluginPreviewCard(p, el)).join("");
   const tabsMarkup = `<div class="inspector-tabs"><button class="inspector-tab ${state.inspectorTab === "style" ? "active" : ""}" data-inspector-tab="style">Style</button><button class="inspector-tab ${state.inspectorTab === "plugins" ? "active" : ""}" data-inspector-tab="plugins">Plugins</button></div>`;
 
   if (state.inspectorTab === "plugins") {

@@ -659,16 +659,23 @@ body[data-theme="antigravity"] .canvas {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
-  font-weight: 700;
   color: #fff;
-  background: linear-gradient(120deg, #1a53e9, #29c8ff);
+  background: linear-gradient(120deg, rgba(26, 83, 233, 0.22), rgba(41, 200, 255, 0.22));
   position: relative;
   overflow: hidden;
+  padding: 4px 8px;
+}
+
+.plugin-demo-el {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .plugin-demo.plugin-none {
-  background: #8794b3;
+  background: rgba(120, 140, 170, 0.3);
 }
 
 .plugin-demo.plugin-neon {
@@ -687,6 +694,34 @@ body[data-theme="antigravity"] .canvas {
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.85);
   animation: ripple 1.1s linear infinite;
+}
+
+.plugin-demo .el-shape,
+.plugin-demo .el-button,
+.plugin-demo .el-text,
+.plugin-demo .el-widget,
+.plugin-demo .el-card,
+.plugin-demo .el-input,
+.plugin-demo .el-image,
+.plugin-demo .el-image-fallback {
+  width: 100%;
+  height: 100%;
+}
+
+.plugin-demo .el-widget,
+.plugin-demo .el-card {
+  padding: 6px;
+}
+
+.plugin-demo .el-widget p,
+.plugin-demo .el-card p {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.15;
+}
+
+.plugin-demo .el-input {
+  font-size: 10px;
 }
 
 input,
