@@ -131,6 +131,19 @@ body {
   font-weight: 700;
 }
 
+body[data-theme="antigravity"] .theme-select,
+body[data-theme="antigravity"] .btn-soft,
+body[data-theme="antigravity"] .tool,
+body[data-theme="antigravity"] .tab {
+  background: rgba(20, 24, 52, 0.92);
+  color: var(--text);
+  border-color: var(--line);
+}
+
+body[data-theme="antigravity"] .code {
+  background: #050817;
+}
+
 .eyebrow {
   margin: 0;
   color: var(--sub);
@@ -166,6 +179,14 @@ h2 {
   gap: 8px;
 }
 
+.upload-wrap {
+  margin-top: 10px;
+}
+
+.templates-wrap {
+  margin-top: 10px;
+}
+
 .tool {
   border: 1px solid var(--line);
   background: #fff;
@@ -184,6 +205,60 @@ h2 {
   font-size: 12px;
   margin: 12px 0 0;
   line-height: 1.5;
+}
+
+.sep {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 12px 0;
+}
+
+.layers-list {
+  display: grid;
+  gap: 8px;
+  max-height: 240px;
+  overflow: auto;
+}
+
+.layer-row {
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.86);
+  border-radius: 10px;
+  padding: 8px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+}
+
+.layer-row.active {
+  border-color: rgba(18, 88, 243, 0.55);
+}
+
+.layer-name {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 0;
+}
+
+.layer-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.icon-btn {
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 8px;
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+  cursor: pointer;
 }
 
 .canvas-wrap {
@@ -236,11 +311,24 @@ h2 {
   overflow: hidden;
 }
 
+.canvas.drop-active {
+  box-shadow: inset 0 0 0 2px rgba(18, 88, 243, 0.45);
+}
+
+body[data-theme="antigravity"] .canvas {
+  background:
+    linear-gradient(to right, rgba(120, 145, 255, 0.16) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(120, 145, 255, 0.16) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(8, 12, 30, 0.95), rgba(10, 16, 44, 0.9));
+}
+
 .canvas-item {
   position: absolute;
   border: 1px dashed transparent;
   transition: box-shadow 0.2s ease;
   cursor: grab;
+  --rx: 0deg;
+  --ry: 0deg;
 }
 
 .canvas-item.selected {
@@ -248,10 +336,38 @@ h2 {
   box-shadow: 0 0 0 3px rgba(18, 88, 243, 0.14);
 }
 
+.canvas-item.locked {
+  cursor: not-allowed;
+  opacity: 0.92;
+}
+
+.group-box {
+  position: absolute;
+  border: 1px dashed rgba(18, 88, 243, 0.8);
+  box-shadow: 0 0 0 2px rgba(18, 88, 243, 0.12);
+  pointer-events: auto;
+}
+
+.snap-guide {
+  position: absolute;
+  background: rgba(18, 88, 243, 0.75);
+  pointer-events: none;
+}
+
+.snap-guide.v {
+  width: 1px;
+  top: 0;
+  bottom: 0;
+}
+
+.snap-guide.h {
+  height: 1px;
+  left: 0;
+  right: 0;
+}
+
 .resize-handle {
   position: absolute;
-  right: -6px;
-  bottom: -6px;
   width: 12px;
   height: 12px;
   border-radius: 999px;
@@ -261,9 +377,78 @@ h2 {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
 }
 
+.resize-handle.n {
+  top: -6px;
+  left: calc(50% - 6px);
+  cursor: ns-resize;
+}
+.resize-handle.s {
+  bottom: -6px;
+  left: calc(50% - 6px);
+  cursor: ns-resize;
+}
+.resize-handle.e {
+  right: -6px;
+  top: calc(50% - 6px);
+  cursor: ew-resize;
+}
+.resize-handle.w {
+  left: -6px;
+  top: calc(50% - 6px);
+  cursor: ew-resize;
+}
+.resize-handle.ne {
+  top: -6px;
+  right: -6px;
+  cursor: nesw-resize;
+}
+.resize-handle.nw {
+  top: -6px;
+  left: -6px;
+  cursor: nwse-resize;
+}
+.resize-handle.se {
+  right: -6px;
+  bottom: -6px;
+  cursor: nwse-resize;
+}
+.resize-handle.sw {
+  left: -6px;
+  bottom: -6px;
+  cursor: nesw-resize;
+}
+
+.rotate-handle {
+  position: absolute;
+  top: -26px;
+  left: calc(50% - 8px);
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  border: 2px solid #fff;
+  background: #0ca3ff;
+  cursor: grab;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+}
+
+.el-rot {
+  width: 100%;
+  height: 100%;
+  transform: rotate(var(--angle, 0deg));
+  transform-origin: center;
+}
+
 .el-shape {
   width: 100%;
   height: 100%;
+}
+
+.el-shape.triangle {
+  clip-path: polygon(50% 0%, 0% 100%, 100% 100%);
+}
+
+.el-shape.star {
+  clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
 }
 
 .el-button {
@@ -366,6 +551,29 @@ h2 {
   color: var(--sub);
 }
 
+.inspector-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.inspector-tab {
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.inspector-tab.active {
+  background: #123ca6;
+  color: #fff;
+  border-color: #123ca6;
+}
+
 .field {
   display: grid;
   gap: 4px;
@@ -397,6 +605,46 @@ h2 {
   padding: 10px;
   margin-bottom: 10px;
   background: rgba(255, 255, 255, 0.6);
+}
+
+.plugin-grid {
+  display: grid;
+  gap: 8px;
+}
+
+.plugin-item {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px;
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.plugin-item .icon-btn {
+  width: auto;
+  min-width: 42px;
+  height: 24px;
+  padding: 0 8px;
+  font-weight: 700;
+}
+
+.plugin-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.plugin-name {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.plugin-hint {
+  margin: 0;
+  color: var(--sub);
+  font-size: 11px;
 }
 
 .plugin-preview-title {
@@ -571,6 +819,10 @@ select {
 .plugin-tilt {
   transform-style: preserve-3d;
   transition: transform 0.12s ease;
+}
+
+.plugin-tilt .el-rot {
+  transform: rotate(var(--angle, 0deg)) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
 }
 
 .plugin-counter {

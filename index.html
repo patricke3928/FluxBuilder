@@ -40,7 +40,10 @@
       <aside class="panel glass">
         <h2>Elements</h2>
         <div class="tool-grid">
-          <button class="tool" data-type="shape">Shape</button>
+          <button class="tool" data-type="shape">Rect</button>
+          <button class="tool" data-type="circle">Circle</button>
+          <button class="tool" data-type="triangle">Triangle</button>
+          <button class="tool" data-type="star">Star</button>
           <button class="tool" data-type="button">Button</button>
           <button class="tool" data-type="text">Text</button>
           <button class="tool" data-type="widget">Widget</button>
@@ -48,7 +51,24 @@
           <button class="tool" data-type="input">Input</button>
           <button class="tool" data-type="image">Image</button>
         </div>
+        <div class="upload-wrap">
+          <button id="uploadImageBtn" class="btn btn-soft small">Upload Local Image</button>
+          <input id="imageUploadInput" type="file" accept="image/*" hidden />
+        </div>
+        <div class="templates-wrap">
+          <p class="hint">Sections</p>
+          <div class="tool-grid">
+            <button class="tool" data-template="hero">Hero</button>
+            <button class="tool" data-template="features">Features</button>
+            <button class="tool" data-template="footer">Footer</button>
+          </div>
+        </div>
         <p class="hint">Клик по элементу на холсте для редактирования. Перетаскивание мышью работает.</p>
+        <hr class="sep" />
+        <div class="layers-head">
+          <h2>Layers</h2>
+        </div>
+        <div id="layersList" class="layers-list"></div>
       </aside>
 
       <section class="canvas-wrap glass">

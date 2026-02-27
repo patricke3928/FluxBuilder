@@ -1,117 +1,52 @@
 const canvas = document.getElementById("canvas");
 const inspector = document.getElementById("inspector");
+const layersList = document.getElementById("layersList");
 const codeView = document.getElementById("codeView");
 const tabs = [...document.querySelectorAll(".tab")];
 const previewOverlay = document.getElementById("previewOverlay");
 const previewFrame = document.getElementById("previewFrame");
+const viewButtons = [...document.querySelectorAll(".view-btn")];
+const themeSelect = document.getElementById("themeSelect");
+const uploadImageBtn = document.getElementById("uploadImageBtn");
+const imageUploadInput = document.getElementById("imageUploadInput");
+const templateButtons = [...document.querySelectorAll("[data-template]")];
 
-const STORAGE_KEY = "fluxbuilder.project.v1";
+const STORAGE_KEY = "fluxbuilder.project.v3";
+const MIN_SIZE = 32;
+const SNAP_THRESHOLD = 6;
 
 const state = {
   elements: [],
   selectedId: null,
+  selectedIds: [],
   activeTab: "html",
+  viewport: "desktop",
+  theme: "sky",
+  inspectorTab: "style",
 };
 
 let interaction = null;
 let saveTimer = null;
 let historyTimer = null;
 let isApplyingHistory = false;
+let snapGuides = { x: null, y: null };
 
-const history = {
-  past: [],
-  future: [],
-};
+const history = { past: [], future: [] };
 
-const defaults = {
-  shape: {
-    w: 140,
-    h: 90,
-    text: "",
-    bg: "#7fa8ff",
-    color: "#ffffff",
-    borderColor: "transparent",
-    radius: 16,
-    plugin: "none",
-    variant: "default",
-    src: "",
-  },
-  button: {
-    w: 160,
-    h: 48,
-    text: "Click me",
-    bg: "#1458ea",
-    color: "#ffffff",
-    borderColor: "transparent",
-    radius: 14,
-    plugin: "none",
-    variant: "default",
-    src: "",
-  },
-  text: {
-    w: 220,
-    h: 40,
-    text: "Headline text",
-    bg: "transparent",
-    color: "#102a67",
-    borderColor: "transparent",
-    radius: 0,
-    plugin: "none",
-    variant: "default",
-    src: "",
-  },
-  widget: {
-    w: 230,
-    h: 130,
-    text: "Widget title",
-    bg: "#ffffff",
-    color: "#102a67",
-    borderColor: "#d9e3ff",
-    radius: 16,
-    plugin: "none",
-    variant: "stats",
-    src: "",
-  },
-  card: {
-    w: 240,
-    h: 150,
-    text: "Card title",
-    bg: "#ffffff",
-    color: "#102a67",
-    borderColor: "#d9e3ff",
-    radius: 16,
-    plugin: "none",
-    variant: "feature",
-    src: "",
-  },
-  input: {
-    w: 220,
-    h: 42,
-    text: "Enter your email",
-    bg: "#ffffff",
-    color: "#0e245c",
-    borderColor: "#cfd8f3",
-    radius: 12,
-    plugin: "focus",
-    variant: "default",
-    src: "",
-  },
-  image: {
-    w: 260,
-    h: 160,
-    text: "Preview image",
-    bg: "#ffffff",
-    color: "#4f5d86",
-    borderColor: "#cfd8f3",
-    radius: 14,
-    plugin: "none",
-    variant: "default",
-    src: "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=80",
-  },
+const viewportWidths = { desktop: "100%", tablet: "820px", mobile: "390px" };
+
+const fontCatalog = {
+  manrope: { label: "Manrope", css: "'Manrope', sans-serif" },
+  grotesk: { label: "Space Grotesk", css: "'Space Grotesk', sans-serif" },
+  plex: { label: "IBM Plex Mono", css: "'IBM Plex Mono', monospace" },
+  playfair: { label: "Playfair Display", css: "'Playfair Display', serif" },
 };
 
 const pluginCatalog = {
   shape: ["none", "pulse", "float", "spin"],
+  circle: ["none", "pulse", "float", "spin"],
+  triangle: ["none", "pulse", "float", "spin"],
+  star: ["none", "pulse", "float", "spin"],
   button: ["none", "neon", "pulse", "float", "ripple"],
   text: ["none", "pulse", "float", "counter"],
   widget: ["none", "pulse", "float", "tilt", "counter"],
@@ -132,27 +67,43 @@ const pluginLabel = {
   spin: "Slow Spin",
 };
 
-const uid = () => Math.random().toString(36).slice(2, 10);
+const pluginHint = {
+  none: "Без эффекта",
+  neon: "Свечение при наведении",
+  pulse: "Пульсация",
+  float: "Плавное парение",
+  ripple: "Волна при клике",
+  tilt: "Наклон от курсора",
+  counter: "Счетчик кликов",
+  focus: "Подсветка focus",
+  spin: "Вращение",
+};
 
-function addElement(type) {
-  const d = defaults[type];
-  if (!d) return;
-  const item = normalizeElement({ id: uid(), type, x: 40 + state.elements.length * 12, y: 40 + state.elements.length * 12, ...d });
-  state.elements.push(item);
-  state.selectedId = item.id;
-  render();
-  commitHistorySnapshot();
-}
+const defaults = {
+  shape: { name: "Rectangle", w: 140, h: 90, text: "", bg: "#7fa8ff", color: "#ffffff", borderColor: "transparent", radius: 16, plugin: "none", variant: "default", src: "", font: "manrope", rotation: 0, hidden: false, locked: false },
+  circle: { name: "Circle", w: 120, h: 120, text: "", bg: "#8bc3ff", color: "#ffffff", borderColor: "transparent", radius: 999, plugin: "none", variant: "default", src: "", font: "manrope", rotation: 0, hidden: false, locked: false },
+  triangle: { name: "Triangle", w: 130, h: 110, text: "", bg: "#95a8ff", color: "#ffffff", borderColor: "transparent", radius: 0, plugin: "none", variant: "default", src: "", font: "manrope", rotation: 0, hidden: false, locked: false },
+  star: { name: "Star", w: 130, h: 130, text: "", bg: "#78beff", color: "#ffffff", borderColor: "transparent", radius: 0, plugin: "none", variant: "default", src: "", font: "manrope", rotation: 0, hidden: false, locked: false },
+  button: { name: "Button", w: 160, h: 48, text: "Click me", bg: "#1458ea", color: "#ffffff", borderColor: "transparent", radius: 14, plugin: "none", variant: "default", src: "", font: "grotesk", rotation: 0, hidden: false, locked: false },
+  text: { name: "Text", w: 220, h: 40, text: "Headline text", bg: "transparent", color: "#102a67", borderColor: "transparent", radius: 0, plugin: "none", variant: "default", src: "", font: "playfair", rotation: 0, hidden: false, locked: false },
+  widget: { name: "Widget", w: 230, h: 130, text: "Widget title", bg: "#ffffff", color: "#102a67", borderColor: "#d9e3ff", radius: 16, plugin: "none", variant: "stats", src: "", font: "manrope", rotation: 0, hidden: false, locked: false },
+  card: { name: "Card", w: 240, h: 150, text: "Card title", bg: "#ffffff", color: "#102a67", borderColor: "#d9e3ff", radius: 16, plugin: "none", variant: "feature", src: "", font: "manrope", rotation: 0, hidden: false, locked: false },
+  input: { name: "Input", w: 220, h: 42, text: "Enter your email", bg: "#ffffff", color: "#0e245c", borderColor: "#cfd8f3", radius: 12, plugin: "focus", variant: "default", src: "", font: "manrope", rotation: 0, hidden: false, locked: false },
+  image: { name: "Image", w: 260, h: 160, text: "Preview image", bg: "#ffffff", color: "#4f5d86", borderColor: "#cfd8f3", radius: 14, plugin: "none", variant: "default", src: "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=80", font: "manrope", rotation: 0, hidden: false, locked: false },
+};
+
+const uid = () => Math.random().toString(36).slice(2, 10);
 
 function normalizeElement(raw) {
   const d = defaults[raw.type] || defaults.shape;
-  return {
+  const item = {
     id: raw.id || uid(),
     type: raw.type || "shape",
+    name: String(raw.name ?? d.name),
     x: Number(raw.x ?? 40),
     y: Number(raw.y ?? 40),
-    w: Math.max(32, Number(raw.w ?? d.w)),
-    h: Math.max(32, Number(raw.h ?? d.h)),
+    w: Math.max(MIN_SIZE, Number(raw.w ?? d.w)),
+    h: Math.max(MIN_SIZE, Number(raw.h ?? d.h)),
     text: String(raw.text ?? d.text),
     bg: String(raw.bg ?? d.bg),
     color: String(raw.color ?? d.color),
@@ -161,15 +112,49 @@ function normalizeElement(raw) {
     plugin: String(raw.plugin ?? d.plugin),
     variant: String(raw.variant ?? d.variant),
     src: String(raw.src ?? d.src),
+    font: String(raw.font ?? d.font),
+    rotation: Number(raw.rotation ?? d.rotation ?? 0),
+    hidden: Boolean(raw.hidden ?? d.hidden ?? false),
+    locked: Boolean(raw.locked ?? d.locked ?? false),
   };
+  if (!fontCatalog[item.font]) item.font = "manrope";
+  const allowed = pluginCatalog[item.type] || ["none"];
+  if (!allowed.includes(item.plugin)) item.plugin = "none";
+  return item;
+}
+
+function syncSelection() {
+  state.selectedIds = [...new Set(state.selectedIds)].filter((id) => state.elements.some((e) => e.id === id));
+  if (state.selectedId && !state.selectedIds.includes(state.selectedId)) state.selectedId = state.selectedIds[0] || null;
+  if (!state.selectedId && state.selectedIds.length) state.selectedId = state.selectedIds[0];
+}
+
+function setSelection(ids, primary = null) {
+  state.selectedIds = [...new Set(ids)];
+  state.selectedId = primary ?? state.selectedIds[0] ?? null;
+  syncSelection();
+}
+
+function selectOnly(id) {
+  setSelection(id ? [id] : [], id || null);
+}
+
+function toggleSelection(id) {
+  if (!id) return;
+  if (state.selectedIds.includes(id)) setSelection(state.selectedIds.filter((v) => v !== id), state.selectedId === id ? null : state.selectedId);
+  else setSelection([...state.selectedIds, id], id);
 }
 
 function selected() {
   return state.elements.find((e) => e.id === state.selectedId) || null;
 }
 
+function selectedElements() {
+  return state.elements.filter((e) => state.selectedIds.includes(e.id));
+}
+
 function snapshotState() {
-  return JSON.stringify({ elements: state.elements, selectedId: state.selectedId });
+  return JSON.stringify({ elements: state.elements, selectedId: state.selectedId, selectedIds: state.selectedIds });
 }
 
 function commitHistorySnapshot() {
@@ -177,13 +162,13 @@ function commitHistorySnapshot() {
   const snap = snapshotState();
   if (history.past.at(-1) === snap) return;
   history.past.push(snap);
-  if (history.past.length > 120) history.past.shift();
+  if (history.past.length > 150) history.past.shift();
   history.future = [];
 }
 
 function scheduleHistoryCommit() {
   clearTimeout(historyTimer);
-  historyTimer = setTimeout(() => commitHistorySnapshot(), 220);
+  historyTimer = setTimeout(commitHistorySnapshot, 240);
 }
 
 function resetHistory() {
@@ -197,7 +182,9 @@ function applyHistorySnapshot(snap) {
     const parsed = JSON.parse(snap);
     isApplyingHistory = true;
     state.elements = Array.isArray(parsed.elements) ? parsed.elements.map(normalizeElement) : [];
-    state.selectedId = parsed.selectedId || null;
+    state.selectedIds = Array.isArray(parsed.selectedIds) ? parsed.selectedIds : parsed.selectedId ? [parsed.selectedId] : [];
+    state.selectedId = parsed.selectedId || state.selectedIds[0] || null;
+    syncSelection();
     render();
   } finally {
     isApplyingHistory = false;
@@ -206,8 +193,7 @@ function applyHistorySnapshot(snap) {
 
 function undo() {
   if (history.past.length <= 1) return;
-  const current = history.past.pop();
-  history.future.push(current);
+  history.future.push(history.past.pop());
   applyHistorySnapshot(history.past.at(-1));
 }
 
@@ -218,8 +204,265 @@ function redo() {
   applyHistorySnapshot(next);
 }
 
+function addElementsBatch(items) {
+  const created = items.map((i) => normalizeElement({ id: uid(), ...i }));
+  state.elements.push(...created);
+  setSelection(created.map((c) => c.id), created.at(-1)?.id);
+  render();
+  commitHistorySnapshot();
+}
+
+function addElement(type, overrides = {}) {
+  const d = defaults[type];
+  if (!d) return;
+  addElementsBatch([{ type, x: 40 + state.elements.length * 14, y: 40 + state.elements.length * 14, ...d, ...overrides }]);
+}
+
+function maxCanvasY() {
+  if (!state.elements.length) return 20;
+  return Math.max(...state.elements.map((e) => e.y + e.h)) + 24;
+}
+
+function addTemplate(kind) {
+  const width = Math.max(canvas.clientWidth || 980, 600);
+  const y0 = maxCanvasY();
+
+  if (kind === "hero") {
+    addElementsBatch([
+      { ...defaults.shape, type: "shape", name: "Hero BG", x: 20, y: y0, w: width - 40, h: 320, bg: "#102449", radius: 24 },
+      { ...defaults.text, type: "text", name: "Hero Title", x: 60, y: y0 + 80, w: width - 120, h: 60, text: "Build your website visually", color: "#ffffff", font: "playfair" },
+      { ...defaults.text, type: "text", name: "Hero Sub", x: 60, y: y0 + 150, w: width - 200, h: 40, text: "Drag, customize, export production HTML/CSS/JS", color: "#d7e3ff", font: "manrope" },
+      { ...defaults.button, type: "button", name: "Hero CTA", x: 60, y: y0 + 220, w: 190, h: 52, text: "Start Building", plugin: "neon" },
+    ]);
+    return;
+  }
+
+  if (kind === "features") {
+    const colW = Math.floor((width - 120) / 3);
+    addElementsBatch([
+      { ...defaults.text, type: "text", name: "Features Title", x: 40, y: y0, w: 420, h: 50, text: "Features", color: "#102a67", font: "playfair" },
+      { ...defaults.card, type: "card", name: "Feature A", x: 40, y: y0 + 70, w: colW, h: 170, text: "Drag & Drop", plugin: "float" },
+      { ...defaults.card, type: "card", name: "Feature B", x: 60 + colW, y: y0 + 70, w: colW, h: 170, text: "Plugin Effects", plugin: "tilt" },
+      { ...defaults.card, type: "card", name: "Feature C", x: 80 + colW * 2, y: y0 + 70, w: colW, h: 170, text: "Clean Export", plugin: "pulse" },
+    ]);
+    return;
+  }
+
+  if (kind === "footer") {
+    addElementsBatch([
+      { ...defaults.shape, type: "shape", name: "Footer BG", x: 20, y: y0, w: width - 40, h: 140, bg: "#0f1f3b", radius: 18 },
+      { ...defaults.text, type: "text", name: "Footer Text", x: 40, y: y0 + 52, w: 420, h: 40, text: "FluxBuilder - visual site constructor", color: "#ffffff", font: "manrope" },
+      { ...defaults.button, type: "button", name: "Footer Button", x: width - 220, y: y0 + 48, w: 170, h: 46, text: "Contact", plugin: "neon" },
+    ]);
+  }
+}
+
+function duplicateSelected() {
+  const picked = selectedElements();
+  if (!picked.length) return;
+  const clones = picked.map((el) => ({ ...el, id: uid(), name: `${el.name} Copy`, x: el.x + 20, y: el.y + 20, locked: false }));
+  state.elements.push(...clones.map(normalizeElement));
+  setSelection(clones.map((c) => c.id), clones.at(-1).id);
+  render();
+  commitHistorySnapshot();
+}
+
+function deleteSelected() {
+  if (!state.selectedIds.length) return;
+  state.elements = state.elements.filter((e) => !state.selectedIds.includes(e.id));
+  setSelection([], null);
+  render();
+  commitHistorySnapshot();
+}
+
+function nudgeSelected(dx, dy) {
+  if (!state.selectedIds.length) return;
+  state.elements.forEach((el) => {
+    if (!state.selectedIds.includes(el.id) || el.locked) return;
+    el.x = Math.max(0, el.x + dx);
+    el.y = Math.max(0, el.y + dy);
+  });
+  render();
+  commitHistorySnapshot();
+}
+
+function selectAll() {
+  const ids = state.elements.map((e) => e.id);
+  setSelection(ids, ids.at(-1) || null);
+  render();
+}
+
+function applyTheme() {
+  document.body.dataset.theme = state.theme;
+  if (themeSelect) themeSelect.value = state.theme;
+}
+
+function applyCanvasViewport() {
+  const width = viewportWidths[state.viewport] || viewportWidths.desktop;
+  canvas.style.width = width;
+  viewButtons.forEach((btn) => btn.classList.toggle("active", btn.dataset.view === state.viewport));
+}
+
+function fontCss(fontId) {
+  return fontCatalog[fontId]?.css || fontCatalog.manrope.css;
+}
+
+function pluginClass(plugin) {
+  return plugin && plugin !== "none" ? `plugin-${plugin}` : "plugin-none";
+}
+
+function borderRule(el) {
+  return el.borderColor && el.borderColor !== "transparent" ? `1px solid ${el.borderColor}` : "1px solid transparent";
+}
+
+function shapeInner(el) {
+  const base = `background:${el.bg};border:${borderRule(el)};border-radius:${el.radius}px;`;
+  if (el.type === "circle") return `<div class="el-shape circle" style="${base}border-radius:50%"></div>`;
+  if (el.type === "triangle") return `<div class="el-shape triangle" style="${base}border-radius:0"></div>`;
+  if (el.type === "star") return `<div class="el-shape star" style="${base}border-radius:0"></div>`;
+  return `<div class="el-shape" style="${base}"></div>`;
+}
+
+function widgetMarkup(el) {
+  if (el.variant === "pricing") return `<div class="el-widget" style="font-family:${fontCss(el.font)};background:${el.bg};color:${el.color};border:${borderRule(el)};border-radius:${el.radius}px"><p>${escapeHtml(el.text)}</p><p class="small">$29/mo</p></div>`;
+  if (el.variant === "profile") return `<div class="el-widget" style="font-family:${fontCss(el.font)};background:${el.bg};color:${el.color};border:${borderRule(el)};border-radius:${el.radius}px"><p>${escapeHtml(el.text)}</p><p class="small">Online now</p></div>`;
+  return `<div class="el-widget" style="font-family:${fontCss(el.font)};background:${el.bg};color:${el.color};border:${borderRule(el)};border-radius:${el.radius}px"><p>${escapeHtml(el.text)}</p><p class="small">Stats: 92%</p></div>`;
+}
+
+function cardMarkup(el) {
+  if (el.variant === "testimonial") return `<div class="el-card" style="font-family:${fontCss(el.font)};background:${el.bg};color:${el.color};border:${borderRule(el)};border-radius:${el.radius}px"><p class="title">${escapeHtml(el.text)}</p><p class="meta">\"Great product\"</p></div>`;
+  if (el.variant === "team") return `<div class="el-card" style="font-family:${fontCss(el.font)};background:${el.bg};color:${el.color};border:${borderRule(el)};border-radius:${el.radius}px"><p class="title">${escapeHtml(el.text)}</p><p class="meta">Design Lead</p></div>`;
+  return `<div class="el-card" style="font-family:${fontCss(el.font)};background:${el.bg};color:${el.color};border:${borderRule(el)};border-radius:${el.radius}px"><p class="title">${escapeHtml(el.text)}</p><p class="meta">Feature block</p></div>`;
+}
+
+function renderElementContent(el, forBuilder = false) {
+  if (["shape", "circle", "triangle", "star"].includes(el.type)) return shapeInner(el);
+  if (el.type === "button") return `<button class="el-button" style="font-family:${fontCss(el.font)};background:${el.bg};color:${el.color};border-radius:${el.radius}px;border:${borderRule(el)}">${escapeHtml(el.text)}</button>`;
+  if (el.type === "text") return `<div class="el-text" style="font-family:${fontCss(el.font)};color:${el.color};background:${el.bg};border-radius:${el.radius}px;border:${borderRule(el)}">${escapeHtml(el.text)}</div>`;
+  if (el.type === "widget") return widgetMarkup(el);
+  if (el.type === "card") return cardMarkup(el);
+  if (el.type === "input") {
+    const ro = forBuilder ? "readonly" : "";
+    return `<input class="el-input" style="font-family:${fontCss(el.font)};background:${el.bg};color:${el.color};border-radius:${el.radius}px;border:${borderRule(el)}" placeholder="${escapeAttr(el.text)}" ${ro} />`;
+  }
+  if (el.type === "image") {
+    if (el.src.trim()) return `<img class="el-image" src="${escapeAttr(el.src)}" alt="${escapeAttr(el.text)}" style="border:${borderRule(el)};border-radius:${el.radius}px"/>`;
+    return `<div class="el-image-fallback" style="border:${borderRule(el)};border-radius:${el.radius}px;background:${el.bg};color:${el.color}">Image URL is empty</div>`;
+  }
+  return "";
+}
+
+function visibleElements(excludedIds = []) {
+  return state.elements.filter((e) => !e.hidden && !excludedIds.includes(e.id));
+}
+
+function getBBox(elements) {
+  if (!elements.length) return null;
+  const minX = Math.min(...elements.map((e) => e.x));
+  const minY = Math.min(...elements.map((e) => e.y));
+  const maxX = Math.max(...elements.map((e) => e.x + e.w));
+  const maxY = Math.max(...elements.map((e) => e.y + e.h));
+  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+}
+
+function snapBox(box, excludedIds = []) {
+  const others = visibleElements(excludedIds);
+  const xs = [0, canvas.clientWidth / 2, canvas.clientWidth];
+  const ys = [0, canvas.clientHeight / 2, canvas.clientHeight];
+
+  others.forEach((e) => {
+    xs.push(e.x, e.x + e.w / 2, e.x + e.w);
+    ys.push(e.y, e.y + e.h / 2, e.y + e.h);
+  });
+
+  const bx = [box.x, box.x + box.w / 2, box.x + box.w];
+  const by = [box.y, box.y + box.h / 2, box.y + box.h];
+
+  let bestDx = 0;
+  let bestDy = 0;
+  let bestX = null;
+  let bestY = null;
+  let minX = SNAP_THRESHOLD + 1;
+  let minY = SNAP_THRESHOLD + 1;
+
+  bx.forEach((p) => {
+    xs.forEach((target) => {
+      const diff = target - p;
+      if (Math.abs(diff) < Math.abs(minX)) {
+        minX = diff;
+        bestDx = diff;
+        bestX = target;
+      }
+    });
+  });
+
+  by.forEach((p) => {
+    ys.forEach((target) => {
+      const diff = target - p;
+      if (Math.abs(diff) < Math.abs(minY)) {
+        minY = diff;
+        bestDy = diff;
+        bestY = target;
+      }
+    });
+  });
+
+  if (Math.abs(minX) <= SNAP_THRESHOLD) box.x += bestDx;
+  else bestX = null;
+
+  if (Math.abs(minY) <= SNAP_THRESHOLD) box.y += bestDy;
+  else bestY = null;
+
+  return { box, guides: { x: bestX, y: bestY } };
+}
+
+function applyBoxResize(box, dir, dx, dy) {
+  let { x, y, w, h } = box;
+  if (dir.includes("e")) w += dx;
+  if (dir.includes("s")) h += dy;
+  if (dir.includes("w")) {
+    w -= dx;
+    x += dx;
+  }
+  if (dir.includes("n")) {
+    h -= dy;
+    y += dy;
+  }
+
+  if (w < MIN_SIZE) {
+    if (dir.includes("w")) x -= MIN_SIZE - w;
+    w = MIN_SIZE;
+  }
+  if (h < MIN_SIZE) {
+    if (dir.includes("n")) y -= MIN_SIZE - h;
+    h = MIN_SIZE;
+  }
+
+  return { x: Math.max(0, x), y: Math.max(0, y), w, h };
+}
+
+function renderSnapGuides() {
+  canvas.querySelectorAll(".snap-guide").forEach((n) => n.remove());
+  if (snapGuides.x != null) {
+    const v = document.createElement("div");
+    v.className = "snap-guide v";
+    v.style.left = `${snapGuides.x}px`;
+    canvas.appendChild(v);
+  }
+  if (snapGuides.y != null) {
+    const h = document.createElement("div");
+    h.className = "snap-guide h";
+    h.style.top = `${snapGuides.y}px`;
+    canvas.appendChild(h);
+  }
+}
+
 function render() {
+  applyTheme();
+  applyCanvasViewport();
+  syncSelection();
   renderCanvas();
+  renderLayers();
   renderInspector();
   renderCode();
   scheduleSave();
@@ -227,178 +470,377 @@ function render() {
 
 function renderCanvas() {
   canvas.innerHTML = "";
+
   state.elements.forEach((el) => {
+    if (el.hidden) return;
     const node = document.createElement("div");
-    node.className = `canvas-item ${state.selectedId === el.id ? "selected" : ""} ${pluginClass(el.plugin)}`;
+    const selected = state.selectedIds.includes(el.id);
+    node.className = `canvas-item ${selected ? "selected" : ""} ${pluginClass(el.plugin)} ${el.locked ? "locked" : ""}`;
     node.style.left = `${el.x}px`;
     node.style.top = `${el.y}px`;
     node.style.width = `${el.w}px`;
     node.style.height = `${el.h}px`;
-    node.style.borderRadius = `${el.radius}px`;
+    node.style.zIndex = `${state.elements.indexOf(el) + 1}`;
+    node.style.setProperty("--angle", `${el.rotation}deg`);
     node.dataset.id = el.id;
 
-    node.innerHTML = renderElementHtml(el, true);
+    node.innerHTML = `<div class="el-rot">${renderElementContent(el, true)}</div>`;
 
     node.addEventListener("mousedown", (e) => {
-      if (e.target.closest(".resize-handle")) return;
-      state.selectedId = el.id;
+      const resizeHandle = e.target.closest(".resize-handle");
+      const rotateHandle = e.target.closest(".rotate-handle");
+
+      if (e.shiftKey && !resizeHandle && !rotateHandle) {
+        toggleSelection(el.id);
+        render();
+        return;
+      }
+
+      if (!state.selectedIds.includes(el.id)) selectOnly(el.id);
+      if (el.locked) {
+        render();
+        return;
+      }
+
+      if (state.selectedIds.length > 1 && !resizeHandle && !rotateHandle) {
+        const picks = selectedElements();
+        interaction = {
+          mode: "drag-group",
+          ids: picks.map((p) => p.id),
+          startX: e.clientX,
+          startY: e.clientY,
+          initial: Object.fromEntries(picks.map((p) => [p.id, { x: p.x, y: p.y, w: p.w, h: p.h }])),
+          changed: false,
+        };
+        render();
+        return;
+      }
+
+      if (resizeHandle) {
+        interaction = {
+          mode: "resize-single",
+          id: el.id,
+          dir: resizeHandle.dataset.dir,
+          startX: e.clientX,
+          startY: e.clientY,
+          initial: { x: el.x, y: el.y, w: el.w, h: el.h },
+          changed: false,
+        };
+        return;
+      }
+
+      if (rotateHandle) {
+        const c = { cx: el.x + el.w / 2, cy: el.y + el.h / 2 };
+        interaction = {
+          mode: "rotate-single",
+          id: el.id,
+          startAngle: Math.atan2(e.clientY - c.cy, e.clientX - c.cx) * (180 / Math.PI),
+          originRotation: el.rotation,
+          changed: false,
+        };
+        return;
+      }
+
       interaction = {
-        mode: "drag",
+        mode: "drag-single",
         id: el.id,
         startX: e.clientX,
         startY: e.clientY,
-        originX: el.x,
-        originY: el.y,
+        initial: { x: el.x, y: el.y, w: el.w, h: el.h },
         changed: false,
       };
       render();
     });
 
-    if (state.selectedId === el.id) {
-      const handle = document.createElement("span");
-      handle.className = "resize-handle";
-      handle.addEventListener("mousedown", (e) => {
-        e.stopPropagation();
-        interaction = {
-          mode: "resize",
-          id: el.id,
-          startX: e.clientX,
-          startY: e.clientY,
-          originW: el.w,
-          originH: el.h,
-          changed: false,
-        };
+    if (state.selectedIds.length === 1 && state.selectedIds[0] === el.id && !el.locked) {
+      ["n", "ne", "e", "se", "s", "sw", "w", "nw"].forEach((dir) => {
+        const handle = document.createElement("span");
+        handle.className = `resize-handle ${dir}`;
+        handle.dataset.dir = dir;
+        node.appendChild(handle);
       });
-      node.appendChild(handle);
+      const rotate = document.createElement("span");
+      rotate.className = "rotate-handle";
+      node.appendChild(rotate);
     }
 
     bindRuntimePlugins(node, el);
     canvas.appendChild(node);
   });
+
+  if (state.selectedIds.length > 1) renderGroupOverlay();
+  renderSnapGuides();
 }
 
-function renderElementHtml(el, forBuilder = false) {
-  if (el.type === "shape") {
-    return `<div class="el-shape" style="background:${el.bg};border:${borderRule(el)};border-radius:${el.radius}px"></div>`;
-  }
+function renderGroupOverlay() {
+  const picks = selectedElements().filter((e) => !e.hidden);
+  const box = getBBox(picks);
+  if (!box) return;
 
-  if (el.type === "button") {
-    return `<button class="el-button" style="background:${el.bg};color:${el.color};border-radius:${el.radius}px;border:${borderRule(el)}">${escapeHtml(el.text)}</button>`;
-  }
+  const overlay = document.createElement("div");
+  overlay.className = "group-box";
+  overlay.style.left = `${box.x}px`;
+  overlay.style.top = `${box.y}px`;
+  overlay.style.width = `${box.w}px`;
+  overlay.style.height = `${box.h}px`;
 
-  if (el.type === "text") {
-    return `<div class="el-text" style="color:${el.color};background:${el.bg};border-radius:${el.radius}px;border:${borderRule(el)}">${escapeHtml(el.text)}</div>`;
-  }
-
-  if (el.type === "widget") {
-    return widgetMarkup(el);
-  }
-
-  if (el.type === "card") {
-    return cardMarkup(el);
-  }
-
-  if (el.type === "input") {
-    const ro = forBuilder ? "readonly" : "";
-    return `<input class="el-input" style="background:${el.bg};color:${el.color};border-radius:${el.radius}px;border:${borderRule(el)}" placeholder="${escapeAttr(el.text)}" ${ro} />`;
-  }
-
-  if (el.type === "image") {
-    if (el.src.trim()) {
-      return `<img class="el-image" src="${escapeAttr(el.src)}" alt="${escapeAttr(el.text)}" style="border:${borderRule(el)};border-radius:${el.radius}px"/>`;
+  overlay.addEventListener("mousedown", (e) => {
+    const handle = e.target.closest(".resize-handle");
+    if (handle) {
+      interaction = {
+        mode: "resize-group",
+        ids: picks.map((p) => p.id),
+        dir: handle.dataset.dir,
+        startX: e.clientX,
+        startY: e.clientY,
+        box,
+        initial: Object.fromEntries(picks.map((p) => [p.id, { x: p.x, y: p.y, w: p.w, h: p.h }])),
+        changed: false,
+      };
+      return;
     }
-    return `<div class="el-image-fallback" style="border:${borderRule(el)};border-radius:${el.radius}px;background:${el.bg};color:${el.color}">Image URL is empty</div>`;
-  }
 
-  return "";
+    interaction = {
+      mode: "drag-group",
+      ids: picks.map((p) => p.id),
+      startX: e.clientX,
+      startY: e.clientY,
+      initial: Object.fromEntries(picks.map((p) => [p.id, { x: p.x, y: p.y, w: p.w, h: p.h }])),
+      changed: false,
+    };
+  });
+
+  ["n", "ne", "e", "se", "s", "sw", "w", "nw"].forEach((dir) => {
+    const handle = document.createElement("span");
+    handle.className = `resize-handle ${dir}`;
+    handle.dataset.dir = dir;
+    overlay.appendChild(handle);
+  });
+
+  canvas.appendChild(overlay);
 }
 
-function widgetMarkup(el) {
-  if (el.variant === "pricing") {
-    return `<div class="el-widget" style="background:${el.bg};color:${el.color};border:${borderRule(el)};border-radius:${el.radius}px"><p>${escapeHtml(el.text)}</p><p class="small">$29/mo</p></div>`;
+function renderLayers() {
+  if (!layersList) return;
+  if (!state.elements.length) {
+    layersList.innerHTML = `<p class="hint">Пока нет слоев</p>`;
+    return;
   }
-  if (el.variant === "profile") {
-    return `<div class="el-widget" style="background:${el.bg};color:${el.color};border:${borderRule(el)};border-radius:${el.radius}px"><p>${escapeHtml(el.text)}</p><p class="small">Online now</p></div>`;
-  }
-  return `<div class="el-widget" style="background:${el.bg};color:${el.color};border:${borderRule(el)};border-radius:${el.radius}px"><p>${escapeHtml(el.text)}</p><p class="small">Stats: 92%</p></div>`;
+
+  layersList.innerHTML = [...state.elements]
+    .map((el, idx) => ({ el, idx }))
+    .reverse()
+    .map(({ el, idx }) => `<div class="layer-row ${state.selectedIds.includes(el.id) ? "active" : ""}" data-id="${el.id}">
+      <input class="layer-name" data-layer-name="${el.id}" value="${escapeAttr(el.name)}" />
+      <div class="layer-actions">
+        <button class="icon-btn" data-select="${el.id}" title="Select">◉</button>
+        <button class="icon-btn" data-toggle-hide="${el.id}" title="Hide/Show">${el.hidden ? "🙈" : "👁"}</button>
+        <button class="icon-btn" data-toggle-lock="${el.id}" title="Lock/Unlock">${el.locked ? "🔒" : "🔓"}</button>
+        <button class="icon-btn" data-up="${el.id}" title="Up" ${idx === state.elements.length - 1 ? "disabled" : ""}>↑</button>
+        <button class="icon-btn" data-down="${el.id}" title="Down" ${idx === 0 ? "disabled" : ""}>↓</button>
+      </div>
+    </div>`)
+    .join("");
+
+  layersList.querySelectorAll("[data-select]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      if (e.shiftKey) toggleSelection(btn.dataset.select);
+      else selectOnly(btn.dataset.select);
+      render();
+    });
+  });
+
+  layersList.querySelectorAll("[data-toggle-hide]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = state.elements.find((e) => e.id === btn.dataset.toggleHide);
+      if (!target) return;
+      target.hidden = !target.hidden;
+      if (target.hidden) setSelection(state.selectedIds.filter((id) => id !== target.id), state.selectedId);
+      render();
+      commitHistorySnapshot();
+    });
+  });
+
+  layersList.querySelectorAll("[data-toggle-lock]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = state.elements.find((e) => e.id === btn.dataset.toggleLock);
+      if (!target) return;
+      target.locked = !target.locked;
+      render();
+      commitHistorySnapshot();
+    });
+  });
+
+  layersList.querySelectorAll("[data-up]").forEach((btn) => btn.addEventListener("click", () => moveLayer(btn.dataset.up, +1)));
+  layersList.querySelectorAll("[data-down]").forEach((btn) => btn.addEventListener("click", () => moveLayer(btn.dataset.down, -1)));
+
+  layersList.querySelectorAll("[data-layer-name]").forEach((input) => {
+    input.addEventListener("input", () => {
+      const target = state.elements.find((e) => e.id === input.dataset.layerName);
+      if (!target) return;
+      target.name = input.value;
+      renderLayers();
+      scheduleHistoryCommit();
+    });
+  });
 }
 
-function cardMarkup(el) {
-  if (el.variant === "testimonial") {
-    return `<div class="el-card" style="background:${el.bg};color:${el.color};border:${borderRule(el)};border-radius:${el.radius}px"><p class="title">${escapeHtml(el.text)}</p><p class="meta">\"Great product\"</p></div>`;
-  }
-  if (el.variant === "team") {
-    return `<div class="el-card" style="background:${el.bg};color:${el.color};border:${borderRule(el)};border-radius:${el.radius}px"><p class="title">${escapeHtml(el.text)}</p><p class="meta">Design Lead</p></div>`;
-  }
-  return `<div class="el-card" style="background:${el.bg};color:${el.color};border:${borderRule(el)};border-radius:${el.radius}px"><p class="title">${escapeHtml(el.text)}</p><p class="meta">Feature block</p></div>`;
+function moveLayer(id, dir) {
+  const i = state.elements.findIndex((e) => e.id === id);
+  if (i < 0) return;
+  const t = i + dir;
+  if (t < 0 || t >= state.elements.length) return;
+  [state.elements[i], state.elements[t]] = [state.elements[t], state.elements[i]];
+  render();
+  commitHistorySnapshot();
 }
 
-function borderRule(el) {
-  return el.borderColor && el.borderColor !== "transparent" ? `1px solid ${el.borderColor}` : "1px solid transparent";
+function pluginPreviewCard(plugin) {
+  return `<div class="plugin-item"><div class="plugin-top"><p class="plugin-name">${pluginLabel[plugin]}</p><button class="icon-btn" data-apply-plugin="${plugin}">Use</button></div><div class="plugin-demo ${pluginClass(plugin)}">${pluginLabel[plugin]}</div><p class="plugin-hint">${pluginHint[plugin] || "Эффект"}</p></div>`;
 }
 
 function renderInspector() {
-  const el = selected();
-  if (!el) {
+  const picks = selectedElements();
+  if (!picks.length) {
     inspector.className = "inspector empty";
     inspector.textContent = "Выберите элемент на холсте";
     return;
   }
 
-  const pluginOptions = (pluginCatalog[el.type] || ["none"])
-    .map((p) => `<option value="${p}" ${el.plugin === p ? "selected" : ""}>${pluginLabel[p] || p}</option>`)
+  if (picks.length > 1) {
+    const box = getBBox(picks);
+    inspector.className = "inspector";
+    inspector.innerHTML = `
+      <div class="inspector-tabs"><button class="inspector-tab active">Group</button></div>
+      ${field("Selected", "count", `${picks.length} elements`)}
+      ${field("Group X", "gx", Math.round(box.x), "number")}
+      ${field("Group Y", "gy", Math.round(box.y), "number")}
+      ${field("Group Width", "gw", Math.round(box.w), "number")}
+      ${field("Group Height", "gh", Math.round(box.h), "number")}
+      <button id="duplicateBtn" class="btn btn-soft small">Duplicate Group</button>
+      <button id="deleteBtn" class="btn btn-soft small">Delete Group</button>
+    `;
+
+    inspector.querySelectorAll("input[data-key^='g']").forEach((input) => {
+      input.addEventListener("input", () => {
+        const key = input.dataset.key;
+        const value = Number(input.value || 0);
+        const current = getBBox(selectedElements());
+        if (!current) return;
+
+        if (key === "gx" || key === "gy") {
+          const dx = key === "gx" ? value - current.x : 0;
+          const dy = key === "gy" ? value - current.y : 0;
+          selectedElements().forEach((el) => {
+            if (el.locked) return;
+            el.x += dx;
+            el.y += dy;
+          });
+        }
+
+        if (key === "gw" || key === "gh") {
+          const nextBox = { ...current, w: key === "gw" ? Math.max(MIN_SIZE, value) : current.w, h: key === "gh" ? Math.max(MIN_SIZE, value) : current.h };
+          const sx = current.w ? nextBox.w / current.w : 1;
+          const sy = current.h ? nextBox.h / current.h : 1;
+          selectedElements().forEach((el) => {
+            if (el.locked) return;
+            el.x = nextBox.x + (el.x - current.x) * sx;
+            el.y = nextBox.y + (el.y - current.y) * sy;
+            el.w = Math.max(MIN_SIZE, el.w * sx);
+            el.h = Math.max(MIN_SIZE, el.h * sy);
+          });
+        }
+
+        render();
+        scheduleHistoryCommit();
+      });
+    });
+
+    document.getElementById("duplicateBtn")?.addEventListener("click", duplicateSelected);
+    document.getElementById("deleteBtn")?.addEventListener("click", deleteSelected);
+    return;
+  }
+
+  const el = picks[0];
+  const fontOptions = Object.entries(fontCatalog)
+    .map(([id, item]) => `<option value="${id}" ${el.font === id ? "selected" : ""}>${item.label}</option>`)
     .join("");
+  const pluginItems = (pluginCatalog[el.type] || ["none"]).map(pluginPreviewCard).join("");
+  const tabsMarkup = `<div class="inspector-tabs"><button class="inspector-tab ${state.inspectorTab === "style" ? "active" : ""}" data-inspector-tab="style">Style</button><button class="inspector-tab ${state.inspectorTab === "plugins" ? "active" : ""}" data-inspector-tab="plugins">Plugins</button></div>`;
+
+  if (state.inspectorTab === "plugins") {
+    inspector.className = "inspector";
+    inspector.innerHTML = `${tabsMarkup}<div class="plugin-grid">${pluginItems}</div>`;
+    inspector.querySelectorAll("[data-inspector-tab]").forEach((btn) => btn.addEventListener("click", () => {
+      state.inspectorTab = btn.dataset.inspectorTab;
+      renderInspector();
+    }));
+    inspector.querySelectorAll("[data-apply-plugin]").forEach((btn) => btn.addEventListener("click", () => {
+      const p = btn.dataset.applyPlugin;
+      if (!(pluginCatalog[el.type] || []).includes(p)) return;
+      el.plugin = p;
+      render();
+      commitHistorySnapshot();
+    }));
+    return;
+  }
 
   inspector.className = "inspector";
-  inspector.innerHTML = `
+  inspector.innerHTML = `${tabsMarkup}
+    ${field("Layer Name", "name", el.name)}
     ${field(labelByType(el.type), "text", el.text)}
     ${el.type === "image" ? field("Image URL", "src", el.src) : ""}
-    ${field("X", "x", el.x, "number")}
-    ${field("Y", "y", el.y, "number")}
-    ${field("Width", "w", el.w, "number")}
-    ${field("Height", "h", el.h, "number")}
+    ${el.type === "image" ? `<button id="replaceImageBtn" class="btn btn-soft small">Replace Local Image</button>` : ""}
+    ${field("X", "x", Math.round(el.x), "number")}
+    ${field("Y", "y", Math.round(el.y), "number")}
+    ${field("Width", "w", Math.round(el.w), "number")}
+    ${field("Height", "h", Math.round(el.h), "number")}
+    ${field("Rotation", "rotation", Math.round(el.rotation), "number")}
     ${field("Border Radius", "radius", el.radius, "number")}
     ${fieldColor("Background", "bg", el.bg)}
     ${fieldColor("Text Color", "color", el.color)}
     ${fieldColor("Border Color", "borderColor", el.borderColor)}
+    <div class="field"><label>Font</label><select data-key="font">${fontOptions}</select></div>
     ${renderVariantField(el)}
-    <div class="field">
-      <label>Plugin</label>
-      <select data-key="plugin">${pluginOptions}</select>
-    </div>
-    <button id="deleteBtn" class="btn btn-soft small">Delete Element</button>
+    <button id="duplicateBtn" class="btn btn-soft small">Duplicate</button>
+    <button id="deleteBtn" class="btn btn-soft small">Delete</button>
   `;
+
+  inspector.querySelectorAll("[data-inspector-tab]").forEach((btn) => btn.addEventListener("click", () => {
+    state.inspectorTab = btn.dataset.inspectorTab;
+    renderInspector();
+  }));
 
   inspector.querySelectorAll("input, select").forEach((input) => {
     input.addEventListener("input", () => {
       const key = input.dataset.key;
       if (!key) return;
-      const target = selected();
-      if (!target) return;
-
-      if (["x", "y", "w", "h", "radius"].includes(key)) {
+      if (["x", "y", "w", "h", "radius", "rotation"].includes(key)) {
         const value = Number(input.value || 0);
-        target[key] = key === "radius" ? Math.max(0, value) : Math.max(0, value);
+        if (key === "w" || key === "h") el[key] = Math.max(MIN_SIZE, value);
+        else if (key === "radius") el[key] = Math.max(0, value);
+        else el[key] = value;
       } else {
-        target[key] = input.value;
+        el[key] = input.value;
       }
-
-      if (key === "plugin") {
-        const allowed = pluginCatalog[target.type] || ["none"];
-        if (!allowed.includes(target.plugin)) target.plugin = "none";
-      }
-
+      if (key === "font" && !fontCatalog[el.font]) el.font = "manrope";
       render();
       scheduleHistoryCommit();
     });
   });
 
-  document.getElementById("deleteBtn").addEventListener("click", () => {
-    state.elements = state.elements.filter((item) => item.id !== el.id);
-    state.selectedId = null;
-    render();
-    commitHistorySnapshot();
+  document.getElementById("duplicateBtn")?.addEventListener("click", duplicateSelected);
+  document.getElementById("deleteBtn")?.addEventListener("click", deleteSelected);
+  document.getElementById("replaceImageBtn")?.addEventListener("click", () => {
+    imageUploadInput.dataset.mode = "replace";
+    imageUploadInput.click();
   });
+}
+
+function labelByType(type) {
+  if (type === "input") return "Placeholder";
+  if (type === "image") return "Alt Text";
+  return "Text";
 }
 
 function renderVariantField(el) {
@@ -411,80 +853,134 @@ function renderVariantField(el) {
   return "";
 }
 
-function labelByType(type) {
-  if (type === "input") return "Placeholder";
-  if (type === "image") return "Alt Text";
-  return "Text";
-}
-
 function field(label, key, value, type = "text") {
-  const safeValue = String(value ?? "").replace(/"/g, "&quot;");
-  return `<div class="field"><label>${label}</label><input type="${type}" data-key="${key}" value="${safeValue}"/></div>`;
+  const safe = String(value ?? "").replace(/"/g, "&quot;");
+  return `<div class="field"><label>${label}</label><input type="${type}" data-key="${key}" value="${safe}" ${key === "count" ? "readonly" : ""}/></div>`;
 }
 
 function fieldColor(label, key, value) {
   const text = String(value || "");
-  const colorValue = toPickerColor(text);
-  return `<div class="field color"><label>${label}</label><input type="color" data-key="${key}" value="${colorValue}"/><input type="text" data-key="${key}" value="${escapeAttr(text)}"/></div>`;
+  return `<div class="field color"><label>${label}</label><input type="color" data-key="${key}" value="${toPickerColor(text)}"/><input type="text" data-key="${key}" value="${escapeAttr(text)}"/></div>`;
 }
 
 function toPickerColor(value) {
   if (/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(value)) {
-    if (value.length === 4) {
-      return `#${value[1]}${value[1]}${value[2]}${value[2]}${value[3]}${value[3]}`;
-    }
+    if (value.length === 4) return `#${value[1]}${value[1]}${value[2]}${value[2]}${value[3]}${value[3]}`;
     return value;
   }
   return "#000000";
 }
 
-function pluginClass(plugin) {
-  return plugin && plugin !== "none" ? `plugin-${plugin}` : "";
-}
-
 function bindRuntimePlugins(node, el) {
   if (el.plugin === "ripple") {
     const btn = node.querySelector(".el-button");
-    if (btn) {
-      btn.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        spawnRipple(btn, e.offsetX, e.offsetY);
-      });
-    }
+    if (btn) btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const dot = document.createElement("span");
+      dot.className = "ripple";
+      dot.style.left = `${e.offsetX}px`;
+      dot.style.top = `${e.offsetY}px`;
+      btn.appendChild(dot);
+      setTimeout(() => dot.remove(), 600);
+    });
   }
 
   if (el.plugin === "tilt") {
     node.addEventListener("mousemove", (e) => {
-      if (interaction?.mode === "resize") return;
+      if (interaction?.mode?.includes("resize")) return;
       const r = node.getBoundingClientRect();
       const rx = ((e.clientY - r.top) / r.height - 0.5) * -8;
       const ry = ((e.clientX - r.left) / r.width - 0.5) * 10;
-      node.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
+      node.style.setProperty("--rx", `${rx}deg`);
+      node.style.setProperty("--ry", `${ry}deg`);
     });
     node.addEventListener("mouseleave", () => {
-      node.style.transform = "rotateX(0deg) rotateY(0deg)";
+      node.style.setProperty("--rx", "0deg");
+      node.style.setProperty("--ry", "0deg");
     });
   }
 
   if (el.plugin === "counter") {
-    let count = 0;
+    let c = 0;
     node.addEventListener("click", (e) => {
       if (e.target.closest("input")) return;
-      count += 1;
-      const container = node.querySelector(".el-text,.el-widget p,.el-card .title");
-      if (container) container.textContent = `${el.text} ${count}`;
+      c += 1;
+      const t = node.querySelector(".el-text,.el-widget p,.el-card .title");
+      if (t) t.textContent = `${el.text} ${c}`;
     });
   }
 }
 
-function spawnRipple(target, x, y) {
-  const dot = document.createElement("span");
-  dot.className = "ripple";
-  dot.style.left = `${x}px`;
-  dot.style.top = `${y}px`;
-  target.appendChild(dot);
-  setTimeout(() => dot.remove(), 600);
+function generateCode() {
+  const usedPlugins = new Set();
+  const fontImport = "@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500;700&family=Playfair+Display:wght@500;700&display=swap');";
+
+  const htmlItems = state.elements
+    .map((el, i) => {
+      usedPlugins.add(el.plugin);
+      return `<div class="el-${i + 1} type-${el.type} ${pluginClass(el.plugin)}" data-variant="${el.variant || "default"}"><div class="el-rot">${renderElementContent(el, false)}</div></div>`;
+    })
+    .join("\n  ");
+
+  const cssItems = state.elements
+    .map((el, i) => {
+      const border = el.borderColor && el.borderColor !== "transparent" ? `border:1px solid ${el.borderColor};` : "border:1px solid transparent;";
+      const display = el.hidden ? "display:none;" : "";
+      return `.el-${i + 1}{position:absolute;left:${el.x}px;top:${el.y}px;width:${el.w}px;height:${el.h}px;border-radius:${el.radius}px;${border}${display}font-family:${fontCss(el.font)};--angle:${el.rotation}deg;}`;
+    })
+    .join("\n");
+
+  const html = `<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>Generated Landing</title><link rel="stylesheet" href="./style.css"/></head><body><main class="builder-root">
+  ${htmlItems}
+</main><script src="./script.js"></script></body></html>`;
+
+  const css = `${fontImport}
+body{margin:0;background:#f7f9ff;font-family:${fontCatalog.manrope.css};}
+.builder-root{position:relative;min-height:100vh;overflow:hidden;}
+.el-rot{width:100%;height:100%;transform:rotate(var(--angle,0deg));transform-origin:center;}
+.el-shape{width:100%;height:100%;}
+.el-shape.triangle{clip-path:polygon(50% 0%,0% 100%,100% 100%);}
+.el-shape.star{clip-path:polygon(50% 0%,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%);}
+.el-button{width:100%;height:100%;border-radius:inherit;font-weight:700;position:relative;overflow:hidden;}
+.el-text{width:100%;height:100%;display:flex;align-items:center;font-size:18px;font-weight:700;}
+.el-widget,.el-card{width:100%;height:100%;padding:12px;display:flex;flex-direction:column;justify-content:space-between;}
+.el-card .meta,.el-widget .small{font-size:12px;opacity:.7;}
+.el-input{width:100%;height:100%;padding:0 10px;font-size:14px;}
+.el-image{width:100%;height:100%;object-fit:cover;display:block;border-radius:inherit;}
+.el-image-fallback{width:100%;height:100%;display:flex;align-items:center;justify-content:center;font:12px Arial,sans-serif;text-align:center;padding:10px;border-radius:inherit;}
+${cssItems}
+${pluginCss([...usedPlugins])}`;
+
+  return { html, css, js: pluginJs([...usedPlugins]) };
+}
+
+function pluginCss(plugins) {
+  const parts = [`.plugin-tilt .el-rot{transform:rotate(var(--angle,0deg)) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .12s ease;}`];
+  if (plugins.includes("neon")) parts.push(`.plugin-neon{transition:box-shadow .25s ease,transform .2s ease;}.plugin-neon:hover{box-shadow:0 0 20px rgba(36,160,255,.62);transform:translateY(-1px);}`);
+  if (plugins.includes("pulse")) parts.push(`.plugin-pulse{animation:pluginPulse 1.5s ease-in-out infinite;}@keyframes pluginPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.03)}}`);
+  if (plugins.includes("float")) parts.push(`.plugin-float{animation:pluginFloat 3s ease-in-out infinite;}@keyframes pluginFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}`);
+  if (plugins.includes("ripple")) parts.push(`.ripple{position:absolute;width:14px;height:14px;border-radius:50%;background:rgba(255,255,255,.45);transform:translate(-50%,-50%) scale(0);animation:rippleAnim .55s linear;pointer-events:none;}@keyframes rippleAnim{to{transform:translate(-50%,-50%) scale(16);opacity:0;}}`);
+  if (plugins.includes("focus")) parts.push(`.plugin-focus .el-input:focus{outline:0;box-shadow:0 0 0 3px rgba(34,192,255,.3);}`);
+  if (plugins.includes("spin")) parts.push(`.plugin-spin{animation:pluginSpin 10s linear infinite;}@keyframes pluginSpin{to{transform:rotate(360deg)}}`);
+  if (plugins.includes("counter")) parts.push(`.plugin-counter{cursor:pointer;}`);
+  return parts.join("\n");
+}
+
+function pluginJs(plugins) {
+  const lines = [];
+  if (plugins.includes("ripple")) lines.push(`document.querySelectorAll('.plugin-ripple .el-button').forEach((btn)=>{btn.addEventListener('click',(e)=>{const dot=document.createElement('span');dot.className='ripple';dot.style.left=e.offsetX+'px';dot.style.top=e.offsetY+'px';btn.appendChild(dot);setTimeout(()=>dot.remove(),600);});});`);
+  if (plugins.includes("tilt")) lines.push(`document.querySelectorAll('.plugin-tilt').forEach((node)=>{node.addEventListener('mousemove',(e)=>{const r=node.getBoundingClientRect();const rx=((e.clientY-r.top)/r.height-.5)*-8;const ry=((e.clientX-r.left)/r.width-.5)*10;node.style.setProperty('--rx',rx+'deg');node.style.setProperty('--ry',ry+'deg');});node.addEventListener('mouseleave',()=>{node.style.setProperty('--rx','0deg');node.style.setProperty('--ry','0deg');});});`);
+  if (plugins.includes("counter")) lines.push(`document.querySelectorAll('.plugin-counter').forEach((node)=>{let n=0;node.addEventListener('click',()=>{n+=1;const t=node.querySelector('.el-text,.el-widget p,.el-card .title');if(t){const b=t.getAttribute('data-base')||t.textContent;t.setAttribute('data-base',b);t.textContent=b+' '+n;}});});`);
+  return lines.length ? lines.join("\n") : `console.log('No plugin runtime');`;
+}
+
+function buildPreviewDocument() {
+  const generated = generateCode();
+  return `<!doctype html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>Preview</title><style>${generated.css}</style></head><body><main class="builder-root">${state.elements
+    .map((el, i) => `<div class="el-${i + 1} type-${el.type} ${pluginClass(el.plugin)}" data-variant="${el.variant || "default"}"><div class="el-rot">${renderElementContent(el, false)}</div></div>`)
+    .join("\n")}</main><script>${generated.js.replaceAll("</script>", "<\\/script>")}<\/script></body></html>`;
 }
 
 function renderCode() {
@@ -492,143 +988,24 @@ function renderCode() {
   codeView.textContent = generated[state.activeTab];
 }
 
-function generateCode() {
-  const usedPlugins = new Set();
-
-  const htmlItems = state.elements
-    .map((el, i) => {
-      usedPlugins.add(el.plugin);
-      const cls = `el-${i + 1} type-${el.type} ${pluginClass(el.plugin)}`.trim();
-      return `<div class="${cls}" data-variant="${el.variant || "default"}">${renderElementHtml(el, false)}</div>`;
-    })
-    .join("\n  ");
-
-  const cssItems = state.elements
-    .map((el, i) => {
-      const border = el.borderColor && el.borderColor !== "transparent" ? `border:1px solid ${el.borderColor};` : "border:1px solid transparent;";
-      const shared = `position:absolute;left:${el.x}px;top:${el.y}px;width:${el.w}px;height:${el.h}px;border-radius:${el.radius}px;${border}`;
-      if (el.type === "shape") return `.el-${i + 1}{${shared}}`;
-      if (el.type === "text") return `.el-${i + 1}{${shared}background:transparent;}`;
-      return `.el-${i + 1}{${shared}}`;
-    })
-    .join("\n");
-
-  const pluginsCss = pluginCss([...usedPlugins]);
-  const pluginsJs = pluginJs([...usedPlugins]);
-
-  const html = `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Generated Landing</title>
-  <link rel="stylesheet" href="./style.css" />
-</head>
-<body>
-  <main class="builder-root">
-  ${htmlItems}
-  </main>
-  <script src="./script.js"></script>
-</body>
-</html>`;
-
-  const css = `body{margin:0;background:#f7f9ff;font-family:Arial,sans-serif;}
-.builder-root{position:relative;min-height:100vh;overflow:hidden;}
-.el-shape{width:100%;height:100%;}
-.el-button{width:100%;height:100%;border-radius:inherit;font:700 14px Arial,sans-serif;position:relative;overflow:hidden;}
-.el-text{width:100%;height:100%;display:flex;align-items:center;font:700 18px Arial,sans-serif;}
-.el-widget{width:100%;height:100%;padding:12px;display:flex;flex-direction:column;justify-content:space-between;}
-.el-card{width:100%;height:100%;padding:12px;display:flex;flex-direction:column;justify-content:space-between;}
-.el-card .meta,.el-widget .small{font-size:12px;opacity:.7;}
-.el-input{width:100%;height:100%;padding:0 10px;font:500 14px Arial,sans-serif;}
-.el-image{width:100%;height:100%;object-fit:cover;display:block;border-radius:inherit;}
-.el-image-fallback{width:100%;height:100%;display:flex;align-items:center;justify-content:center;font:12px Arial,sans-serif;text-align:center;padding:10px;border-radius:inherit;}
-${cssItems}
-${pluginsCss}`;
-
-  return { html, css, js: pluginsJs };
-}
-
-function pluginCss(plugins) {
-  const parts = [];
-  if (plugins.includes("neon")) {
-    parts.push(`.plugin-neon{transition:box-shadow .25s ease,transform .2s ease;}.plugin-neon:hover{box-shadow:0 0 20px rgba(36,160,255,.62);transform:translateY(-1px);}`);
-  }
-  if (plugins.includes("pulse")) {
-    parts.push(`.plugin-pulse{animation:pluginPulse 1.5s ease-in-out infinite;}@keyframes pluginPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.03)}}`);
-  }
-  if (plugins.includes("float")) {
-    parts.push(`.plugin-float{animation:pluginFloat 3s ease-in-out infinite;}@keyframes pluginFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}`);
-  }
-  if (plugins.includes("ripple")) {
-    parts.push(`.ripple{position:absolute;width:14px;height:14px;border-radius:50%;background:rgba(255,255,255,.45);transform:translate(-50%,-50%) scale(0);animation:rippleAnim .55s linear;pointer-events:none;}@keyframes rippleAnim{to{transform:translate(-50%,-50%) scale(16);opacity:0;}}`);
-  }
-  if (plugins.includes("tilt")) {
-    parts.push(`.plugin-tilt{transform-style:preserve-3d;transition:transform .12s ease;}`);
-  }
-  if (plugins.includes("focus")) {
-    parts.push(`.plugin-focus .el-input:focus{outline:0;box-shadow:0 0 0 3px rgba(34,192,255,.3);}`);
-  }
-  if (plugins.includes("spin")) {
-    parts.push(`.plugin-spin{animation:pluginSpin 10s linear infinite;}@keyframes pluginSpin{to{transform:rotate(360deg)}}`);
-  }
-  if (plugins.includes("counter")) {
-    parts.push(`.plugin-counter{cursor:pointer;}`);
-  }
-  return parts.join("\n");
-}
-
-function pluginJs(plugins) {
-  const lines = [];
-
-  if (plugins.includes("ripple")) {
-    lines.push(`document.querySelectorAll('.plugin-ripple .el-button').forEach((btn)=>{btn.addEventListener('click',(e)=>{const dot=document.createElement('span');dot.className='ripple';dot.style.left=e.offsetX+'px';dot.style.top=e.offsetY+'px';btn.appendChild(dot);setTimeout(()=>dot.remove(),600);});});`);
-  }
-
-  if (plugins.includes("tilt")) {
-    lines.push(`document.querySelectorAll('.plugin-tilt').forEach((node)=>{node.addEventListener('mousemove',(e)=>{const r=node.getBoundingClientRect();const rx=((e.clientY-r.top)/r.height-.5)*-8;const ry=((e.clientX-r.left)/r.width-.5)*10;node.style.transform='rotateX('+rx+'deg) rotateY('+ry+'deg)';});node.addEventListener('mouseleave',()=>{node.style.transform='rotateX(0deg) rotateY(0deg)';});});`);
-  }
-
-  if (plugins.includes("counter")) {
-    lines.push(`document.querySelectorAll('.plugin-counter').forEach((node)=>{let n=0;node.addEventListener('click',()=>{n+=1;const t=node.querySelector('.el-text,.el-widget p,.el-card .title');if(t){const base=t.getAttribute('data-base')||t.textContent;t.setAttribute('data-base',base);t.textContent=base+' '+n;}});});`);
-  }
-
-  return lines.length ? lines.join("\n") : `console.log('No plugin runtime');`;
-}
-
-function buildPreviewDocument() {
-  const generated = generateCode();
-  const body = state.elements
-    .map((el, i) => {
-      const cls = `el-${i + 1} type-${el.type} ${pluginClass(el.plugin)}`.trim();
-      return `<div class="${cls}" data-variant="${el.variant || "default"}">${renderElementHtml(el, false)}</div>`;
-    })
-    .join("\n  ");
-
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Preview</title>
-<style>${generated.css}</style>
-</head>
-<body>
-<main class="builder-root">${body}</main>
-<script>${generated.js.replaceAll("</script>", "<\\/script>")}<\/script>
-</body>
-</html>`;
-}
-
 function scheduleSave() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => saveProject(false), 220);
+  saveTimer = setTimeout(() => saveProject(false), 240);
 }
 
 function saveProject(showNotice = true) {
   try {
-    const payload = JSON.stringify({ elements: state.elements, selectedId: state.selectedId });
-    localStorage.setItem(STORAGE_KEY, payload);
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        elements: state.elements,
+        selectedId: state.selectedId,
+        selectedIds: state.selectedIds,
+        viewport: state.viewport,
+        theme: state.theme,
+        inspectorTab: state.inspectorTab,
+      })
+    );
     if (showNotice) flashButton("saveBtn", "Saved");
   } catch {
     if (showNotice) alert("Save failed");
@@ -644,7 +1021,12 @@ function loadProject(showNotice = true) {
     }
     const parsed = JSON.parse(raw);
     state.elements = Array.isArray(parsed.elements) ? parsed.elements.map(normalizeElement) : [];
-    state.selectedId = parsed.selectedId || null;
+    state.selectedIds = Array.isArray(parsed.selectedIds) ? parsed.selectedIds : parsed.selectedId ? [parsed.selectedId] : [];
+    state.selectedId = parsed.selectedId || state.selectedIds[0] || null;
+    state.viewport = parsed.viewport && viewportWidths[parsed.viewport] ? parsed.viewport : "desktop";
+    state.theme = parsed.theme || "sky";
+    state.inspectorTab = parsed.inspectorTab || "style";
+    syncSelection();
     render();
     resetHistory();
     if (showNotice) flashButton("loadBtn", "Loaded");
@@ -660,9 +1042,7 @@ function flashButton(id, text) {
   if (!btn) return;
   const old = btn.textContent;
   btn.textContent = text;
-  setTimeout(() => {
-    btn.textContent = old;
-  }, 1000);
+  setTimeout(() => (btn.textContent = old), 900);
 }
 
 function escapeHtml(v) {
@@ -673,49 +1053,120 @@ function escapeAttr(v) {
   return String(v).replaceAll('"', "&quot;");
 }
 
-function deleteSelected() {
-  const el = selected();
-  if (!el) return;
-  state.elements = state.elements.filter((item) => item.id !== el.id);
-  state.selectedId = null;
-  render();
-  commitHistorySnapshot();
-}
-
-function nudgeSelected(dx, dy) {
-  const el = selected();
-  if (!el) return;
-  el.x = Math.max(0, el.x + dx);
-  el.y = Math.max(0, el.y + dy);
-  render();
-  commitHistorySnapshot();
-}
-
 function isTypingTarget(target) {
   if (!target) return false;
-  const tag = target.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+  const t = target.tagName;
+  return t === "INPUT" || t === "TEXTAREA" || t === "SELECT" || target.isContentEditable;
+}
+
+function readImageFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("read failed"));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function handleImageFiles(files, mode = "add") {
+  const file = [...files].find((f) => f.type.startsWith("image/"));
+  if (!file) return;
+  const src = await readImageFile(file);
+
+  if (mode === "replace") {
+    const el = selected();
+    if (el && el.type === "image") {
+      el.src = src;
+      el.text = file.name;
+      render();
+      commitHistorySnapshot();
+      return;
+    }
+  }
+
+  addElement("image", { src, text: file.name, name: file.name.replace(/\.[^/.]+$/, "") });
 }
 
 window.addEventListener("mousemove", (e) => {
   if (!interaction) return;
-  const target = state.elements.find((el) => el.id === interaction.id);
-  if (!target) return;
 
-  if (interaction.mode === "drag") {
-    const nextX = Math.max(0, interaction.originX + (e.clientX - interaction.startX));
-    const nextY = Math.max(0, interaction.originY + (e.clientY - interaction.startY));
-    interaction.changed = interaction.changed || target.x !== nextX || target.y !== nextY;
-    target.x = nextX;
-    target.y = nextY;
+  if (interaction.mode === "drag-single") {
+    const el = state.elements.find((x) => x.id === interaction.id);
+    if (!el || el.locked) return;
+    const box = {
+      x: interaction.initial.x + (e.clientX - interaction.startX),
+      y: interaction.initial.y + (e.clientY - interaction.startY),
+      w: el.w,
+      h: el.h,
+    };
+    const snapped = snapBox(box, [el.id]);
+    el.x = Math.max(0, snapped.box.x);
+    el.y = Math.max(0, snapped.box.y);
+    snapGuides = snapped.guides;
+    interaction.changed = true;
   }
 
-  if (interaction.mode === "resize") {
-    const nextW = Math.max(32, interaction.originW + (e.clientX - interaction.startX));
-    const nextH = Math.max(32, interaction.originH + (e.clientY - interaction.startY));
-    interaction.changed = interaction.changed || target.w !== nextW || target.h !== nextH;
-    target.w = nextW;
-    target.h = nextH;
+  if (interaction.mode === "drag-group") {
+    const picks = state.elements.filter((x) => interaction.ids.includes(x.id) && !x.locked);
+    if (!picks.length) return;
+    const initialElements = interaction.ids.map((id) => ({ id, ...interaction.initial[id] })).filter((v) => v.x != null);
+    const b = getBBox(initialElements);
+    const candidate = { x: b.x + (e.clientX - interaction.startX), y: b.y + (e.clientY - interaction.startY), w: b.w, h: b.h };
+    const snapped = snapBox(candidate, interaction.ids);
+    const dx = snapped.box.x - b.x;
+    const dy = snapped.box.y - b.y;
+
+    interaction.ids.forEach((id) => {
+      const el = state.elements.find((x) => x.id === id);
+      if (!el || el.locked) return;
+      const init = interaction.initial[id];
+      el.x = Math.max(0, init.x + dx);
+      el.y = Math.max(0, init.y + dy);
+    });
+    snapGuides = snapped.guides;
+    interaction.changed = true;
+  }
+
+  if (interaction.mode === "resize-single") {
+    const el = state.elements.find((x) => x.id === interaction.id);
+    if (!el || el.locked) return;
+    const next = applyBoxResize({ ...interaction.initial }, interaction.dir, e.clientX - interaction.startX, e.clientY - interaction.startY);
+    el.x = next.x;
+    el.y = next.y;
+    el.w = next.w;
+    el.h = next.h;
+    interaction.changed = true;
+    snapGuides = { x: null, y: null };
+  }
+
+  if (interaction.mode === "resize-group") {
+    const initElements = interaction.ids.map((id) => ({ id, ...interaction.initial[id] })).filter((v) => v.x != null);
+    const from = interaction.box;
+    const to = applyBoxResize({ ...from }, interaction.dir, e.clientX - interaction.startX, e.clientY - interaction.startY);
+    const sx = from.w ? to.w / from.w : 1;
+    const sy = from.h ? to.h / from.h : 1;
+
+    initElements.forEach((i) => {
+      const el = state.elements.find((x) => x.id === i.id);
+      if (!el || el.locked) return;
+      el.x = to.x + (i.x - from.x) * sx;
+      el.y = to.y + (i.y - from.y) * sy;
+      el.w = Math.max(MIN_SIZE, i.w * sx);
+      el.h = Math.max(MIN_SIZE, i.h * sy);
+    });
+    interaction.changed = true;
+    snapGuides = { x: null, y: null };
+  }
+
+  if (interaction.mode === "rotate-single") {
+    const el = state.elements.find((x) => x.id === interaction.id);
+    if (!el || el.locked) return;
+    const cx = el.x + el.w / 2;
+    const cy = el.y + el.h / 2;
+    const angle = Math.atan2(e.clientY - cy, e.clientX - cx) * (180 / Math.PI);
+    el.rotation = interaction.originRotation + (angle - interaction.startAngle);
+    interaction.changed = true;
+    snapGuides = { x: null, y: null };
   }
 
   renderCanvas();
@@ -727,22 +1178,47 @@ window.addEventListener("mousemove", (e) => {
 window.addEventListener("mouseup", () => {
   if (interaction?.changed) commitHistorySnapshot();
   interaction = null;
+  snapGuides = { x: null, y: null };
+  renderCanvas();
 });
 
 canvas.addEventListener("click", (e) => {
   if (e.target === canvas) {
-    state.selectedId = null;
+    selectOnly(null);
     render();
   }
 });
 
-document.querySelectorAll(".tool").forEach((btn) => {
-  btn.addEventListener("click", () => addElement(btn.dataset.type));
+canvas.addEventListener("dragover", (e) => {
+  e.preventDefault();
+  canvas.classList.add("drop-active");
+});
+
+canvas.addEventListener("dragleave", () => canvas.classList.remove("drop-active"));
+
+canvas.addEventListener("drop", async (e) => {
+  e.preventDefault();
+  canvas.classList.remove("drop-active");
+  await handleImageFiles(e.dataTransfer?.files || []);
+});
+
+document.querySelectorAll(".tool[data-type]").forEach((btn) => btn.addEventListener("click", () => addElement(btn.dataset.type)));
+templateButtons.forEach((btn) => btn.addEventListener("click", () => addTemplate(btn.dataset.template)));
+
+uploadImageBtn?.addEventListener("click", () => {
+  imageUploadInput.dataset.mode = "add";
+  imageUploadInput.click();
+});
+
+imageUploadInput?.addEventListener("change", async () => {
+  const mode = imageUploadInput.dataset.mode || "add";
+  await handleImageFiles(imageUploadInput.files || [], mode);
+  imageUploadInput.value = "";
 });
 
 document.getElementById("clearBtn").addEventListener("click", () => {
   state.elements = [];
-  state.selectedId = null;
+  selectOnly(null);
   render();
   commitHistorySnapshot();
 });
@@ -777,44 +1253,32 @@ tabs.forEach((tab) => {
   });
 });
 
+viewButtons.forEach((btn) => btn.addEventListener("click", () => {
+  state.viewport = btn.dataset.view;
+  render();
+}));
+
+themeSelect?.addEventListener("change", () => {
+  state.theme = themeSelect.value;
+  render();
+});
+
 window.addEventListener("keydown", (e) => {
   if (isTypingTarget(e.target)) return;
-
   const mod = e.metaKey || e.ctrlKey;
-  if (mod && e.key.toLowerCase() === "z" && !e.shiftKey) {
-    e.preventDefault();
-    undo();
-    return;
-  }
-  if ((mod && e.key.toLowerCase() === "y") || (mod && e.shiftKey && e.key.toLowerCase() === "z")) {
-    e.preventDefault();
-    redo();
-    return;
-  }
 
-  if (e.key === "Delete" || e.key === "Backspace") {
-    e.preventDefault();
-    deleteSelected();
-    return;
-  }
+  if (mod && e.key.toLowerCase() === "z" && !e.shiftKey) return e.preventDefault(), undo();
+  if ((mod && e.key.toLowerCase() === "y") || (mod && e.shiftKey && e.key.toLowerCase() === "z")) return e.preventDefault(), redo();
+  if (mod && e.key.toLowerCase() === "d") return e.preventDefault(), duplicateSelected();
+  if (mod && e.key.toLowerCase() === "a") return e.preventDefault(), selectAll();
+
+  if (e.key === "Delete" || e.key === "Backspace") return e.preventDefault(), deleteSelected();
 
   const step = e.shiftKey ? 10 : 1;
-  if (e.key === "ArrowLeft") {
-    e.preventDefault();
-    nudgeSelected(-step, 0);
-  }
-  if (e.key === "ArrowRight") {
-    e.preventDefault();
-    nudgeSelected(step, 0);
-  }
-  if (e.key === "ArrowUp") {
-    e.preventDefault();
-    nudgeSelected(0, -step);
-  }
-  if (e.key === "ArrowDown") {
-    e.preventDefault();
-    nudgeSelected(0, step);
-  }
+  if (e.key === "ArrowLeft") return e.preventDefault(), nudgeSelected(-step, 0);
+  if (e.key === "ArrowRight") return e.preventDefault(), nudgeSelected(step, 0);
+  if (e.key === "ArrowUp") return e.preventDefault(), nudgeSelected(0, -step);
+  if (e.key === "ArrowDown") return e.preventDefault(), nudgeSelected(0, step);
 });
 
 document.getElementById("copyBtn").addEventListener("click", async () => {
