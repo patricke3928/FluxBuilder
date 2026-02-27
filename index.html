@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
+    <canvas id="ambientCanvas" class="ambient-canvas" aria-hidden="true"></canvas>
     <div class="bg-orb orb-a"></div>
     <div class="bg-orb orb-b"></div>
     <div class="bg-orb orb-c"></div>
@@ -38,6 +39,16 @@
 
     <main class="layout">
       <aside class="panel glass">
+        <div class="pages-head">
+          <h2>Pages</h2>
+          <div class="pages-actions">
+            <button id="addPageBtn" class="btn btn-soft small">+ Page</button>
+            <button id="duplicatePageBtn" class="btn btn-soft small">Duplicate</button>
+            <button id="deletePageBtn" class="btn btn-soft small">Delete</button>
+          </div>
+        </div>
+        <div id="pagesList" class="pages-list"></div>
+        <hr class="sep" />
         <h2>Elements</h2>
         <div class="tool-grid">
           <button class="tool" data-type="shape">Rect</button>

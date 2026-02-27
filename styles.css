@@ -41,6 +41,14 @@ body {
   padding: 20px;
 }
 
+.ambient-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.78;
+}
+
 .noise {
   position: fixed;
   inset: 0;
@@ -48,6 +56,7 @@ body {
   pointer-events: none;
   background-image: radial-gradient(rgba(30, 60, 140, 0.09) 0.6px, transparent 0.6px);
   background-size: 3px 3px;
+  z-index: 1;
 }
 
 .bg-orb {
@@ -57,6 +66,7 @@ body {
   opacity: 0.55;
   pointer-events: none;
   animation: float 14s ease-in-out infinite;
+  z-index: 1;
 }
 
 .orb-a {
@@ -177,6 +187,57 @@ h2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
+}
+
+.pages-head {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.pages-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pages-list {
+  display: grid;
+  gap: 8px;
+  max-height: 180px;
+  overflow: auto;
+}
+
+.page-row {
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.86);
+  border-radius: 10px;
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.page-row.active {
+  border-color: rgba(18, 88, 243, 0.55);
+  box-shadow: 0 0 0 2px rgba(18, 88, 243, 0.12);
+}
+
+.page-name {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  width: 100%;
+  min-width: 0;
+}
+
+.page-meta {
+  color: var(--sub);
+  font-size: 11px;
 }
 
 .upload-wrap {

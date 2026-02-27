@@ -10,6 +10,11 @@ const themeSelect = document.getElementById("themeSelect");
 const uploadImageBtn = document.getElementById("uploadImageBtn");
 const imageUploadInput = document.getElementById("imageUploadInput");
 const templateButtons = [...document.querySelectorAll("[data-template]")];
+const pagesList = document.getElementById("pagesList");
+const addPageBtn = document.getElementById("addPageBtn");
+const duplicatePageBtn = document.getElementById("duplicatePageBtn");
+const deletePageBtn = document.getElementById("deletePageBtn");
+const ambientCanvas = document.getElementById("ambientCanvas");
 
 const STORAGE_KEY = "fluxbuilder.project.v3";
 const MIN_SIZE = 32;
@@ -17,6 +22,8 @@ const SNAP_THRESHOLD = 6;
 
 const state = {
   elements: [],
+  pages: [],
+  currentPageId: null,
   selectedId: null,
   selectedIds: [],
   activeTab: "html",
@@ -123,6 +130,40 @@ function normalizeElement(raw) {
   return item;
 }
 
+function normalizePage(raw, idx = 0) {
+  return {
+    id: raw?.id || uid(),
+    name: String(raw?.name || `Page ${idx + 1}`),
+    elements: Array.isArray(raw?.elements) ? raw.elements.map(normalizeElement) : [],
+  };
+}
+
+function pageById(id) {
+  return state.pages.find((p) => p.id === id) || null;
+}
+
+function currentPage() {
+  return pageById(state.currentPageId) || state.pages[0] || null;
+}
+
+function bindCurrentPageElements() {
+  const page = currentPage();
+  state.elements = page ? page.elements : [];
+}
+
+function ensurePagesState() {
+  if (!Array.isArray(state.pages) || !state.pages.length) {
+    state.pages = [{ id: uid(), name: "Page 1", elements: Array.isArray(state.elements) ? state.elements.map(normalizeElement) : [] }];
+  }
+  state.pages.forEach((p, i) => {
+    if (!p.id) p.id = uid();
+    if (!p.name) p.name = `Page ${i + 1}`;
+    if (!Array.isArray(p.elements)) p.elements = [];
+  });
+  if (!pageById(state.currentPageId)) state.currentPageId = state.pages[0].id;
+  bindCurrentPageElements();
+}
+
 function syncSelection() {
   state.selectedIds = [...new Set(state.selectedIds)].filter((id) => state.elements.some((e) => e.id === id));
   if (state.selectedId && !state.selectedIds.includes(state.selectedId)) state.selectedId = state.selectedIds[0] || null;
@@ -154,7 +195,12 @@ function selectedElements() {
 }
 
 function snapshotState() {
-  return JSON.stringify({ elements: state.elements, selectedId: state.selectedId, selectedIds: state.selectedIds });
+  return JSON.stringify({
+    pages: state.pages,
+    currentPageId: state.currentPageId,
+    selectedId: state.selectedId,
+    selectedIds: state.selectedIds,
+  });
 }
 
 function commitHistorySnapshot() {
@@ -181,7 +227,14 @@ function applyHistorySnapshot(snap) {
   try {
     const parsed = JSON.parse(snap);
     isApplyingHistory = true;
-    state.elements = Array.isArray(parsed.elements) ? parsed.elements.map(normalizeElement) : [];
+    if (Array.isArray(parsed.pages) && parsed.pages.length) {
+      state.pages = parsed.pages.map((p, i) => normalizePage(p, i));
+      state.currentPageId = parsed.currentPageId;
+    } else {
+      state.pages = [{ id: uid(), name: "Page 1", elements: Array.isArray(parsed.elements) ? parsed.elements.map(normalizeElement) : [] }];
+      state.currentPageId = state.pages[0].id;
+    }
+    ensurePagesState();
     state.selectedIds = Array.isArray(parsed.selectedIds) ? parsed.selectedIds : parsed.selectedId ? [parsed.selectedId] : [];
     state.selectedId = parsed.selectedId || state.selectedIds[0] || null;
     syncSelection();
@@ -460,7 +513,9 @@ function renderSnapGuides() {
 function render() {
   applyTheme();
   applyCanvasViewport();
+  ensurePagesState();
   syncSelection();
+  renderPages();
   renderCanvas();
   renderLayers();
   renderInspector();
@@ -618,6 +673,85 @@ function renderGroupOverlay() {
   });
 
   canvas.appendChild(overlay);
+}
+
+function renderPages() {
+  if (!pagesList) return;
+  if (!state.pages.length) {
+    pagesList.innerHTML = `<p class="hint">Нет страниц</p>`;
+    return;
+  }
+
+  pagesList.innerHTML = state.pages
+    .map((page) => {
+      const count = page.elements.length;
+      return `<div class="page-row ${page.id === state.currentPageId ? "active" : ""}" data-page-id="${page.id}">
+        <input class="page-name" data-page-name="${page.id}" value="${escapeAttr(page.name)}" />
+        <span class="page-meta">${count}</span>
+      </div>`;
+    })
+    .join("");
+
+  pagesList.querySelectorAll("[data-page-id]").forEach((row) => {
+    row.addEventListener("click", (e) => {
+      if (e.target.matches("[data-page-name]")) return;
+      setCurrentPage(row.dataset.pageId);
+    });
+  });
+
+  pagesList.querySelectorAll("[data-page-name]").forEach((input) => {
+    input.addEventListener("click", (e) => e.stopPropagation());
+    input.addEventListener("input", () => {
+      const page = pageById(input.dataset.pageName);
+      if (!page) return;
+      page.name = input.value || "Untitled";
+      scheduleHistoryCommit();
+      scheduleSave();
+    });
+  });
+
+  if (deletePageBtn) deletePageBtn.disabled = state.pages.length <= 1;
+}
+
+function setCurrentPage(id) {
+  if (!pageById(id)) return;
+  state.currentPageId = id;
+  setSelection([], null);
+  bindCurrentPageElements();
+  render();
+}
+
+function addPage() {
+  const page = normalizePage({ id: uid(), name: `Page ${state.pages.length + 1}`, elements: [] }, state.pages.length);
+  state.pages.push(page);
+  setCurrentPage(page.id);
+  commitHistorySnapshot();
+}
+
+function duplicateCurrentPage() {
+  const page = currentPage();
+  if (!page) return;
+  const clone = {
+    id: uid(),
+    name: `${page.name} Copy`,
+    elements: page.elements.map((el) => normalizeElement({ ...el, id: uid(), name: `${el.name}` })),
+  };
+  state.pages.push(clone);
+  setCurrentPage(clone.id);
+  commitHistorySnapshot();
+}
+
+function deleteCurrentPage() {
+  if (state.pages.length <= 1) return;
+  const idx = state.pages.findIndex((p) => p.id === state.currentPageId);
+  if (idx < 0) return;
+  state.pages.splice(idx, 1);
+  const next = state.pages[Math.max(0, idx - 1)];
+  state.currentPageId = next.id;
+  bindCurrentPageElements();
+  setSelection([], null);
+  render();
+  commitHistorySnapshot();
 }
 
 function renderLayers() {
@@ -1027,10 +1161,12 @@ function scheduleSave() {
 
 function saveProject(showNotice = true) {
   try {
+    ensurePagesState();
     localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({
-        elements: state.elements,
+        pages: state.pages,
+        currentPageId: state.currentPageId,
         selectedId: state.selectedId,
         selectedIds: state.selectedIds,
         viewport: state.viewport,
@@ -1052,7 +1188,15 @@ function loadProject(showNotice = true) {
       return false;
     }
     const parsed = JSON.parse(raw);
-    state.elements = Array.isArray(parsed.elements) ? parsed.elements.map(normalizeElement) : [];
+    if (Array.isArray(parsed.pages) && parsed.pages.length) {
+      state.pages = parsed.pages.map((p, i) => normalizePage(p, i));
+      state.currentPageId = parsed.currentPageId;
+    } else {
+      const fallbackElements = Array.isArray(parsed.elements) ? parsed.elements.map(normalizeElement) : [];
+      state.pages = [{ id: uid(), name: "Page 1", elements: fallbackElements }];
+      state.currentPageId = state.pages[0].id;
+    }
+    ensurePagesState();
     state.selectedIds = Array.isArray(parsed.selectedIds) ? parsed.selectedIds : parsed.selectedId ? [parsed.selectedId] : [];
     state.selectedId = parsed.selectedId || state.selectedIds[0] || null;
     state.viewport = parsed.viewport && viewportWidths[parsed.viewport] ? parsed.viewport : "desktop";
@@ -1117,6 +1261,115 @@ async function handleImageFiles(files, mode = "add") {
   }
 
   addElement("image", { src, text: file.name, name: file.name.replace(/\.[^/.]+$/, "") });
+}
+
+let ambientCtx = null;
+let ambientNodes = [];
+
+function colorWithAlpha(hex, alpha) {
+  const m = String(hex).trim().match(/^#([0-9a-f]{6})$/i);
+  if (!m) return `rgba(18,88,243,${alpha})`;
+  const c = m[1];
+  const r = Number.parseInt(c.slice(0, 2), 16);
+  const g = Number.parseInt(c.slice(2, 4), 16);
+  const b = Number.parseInt(c.slice(4, 6), 16);
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+function ambientPalette() {
+  const styles = getComputedStyle(document.body);
+  const accent = styles.getPropertyValue("--accent").trim() || "#1258f3";
+  const accent2 = styles.getPropertyValue("--accent-2").trim() || "#22c0ff";
+  return {
+    glowA: colorWithAlpha(accent, 0.14),
+    glowB: colorWithAlpha(accent2, 0.12),
+    dotA: colorWithAlpha(accent, 0.42),
+    dotB: colorWithAlpha(accent2, 0.38),
+    line: colorWithAlpha(accent2, 0.16),
+  };
+}
+
+function ambientResize() {
+  if (!ambientCanvas || !ambientCtx) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  ambientCanvas.width = Math.floor(w * dpr);
+  ambientCanvas.height = Math.floor(h * dpr);
+  ambientCanvas.style.width = `${w}px`;
+  ambientCanvas.style.height = `${h}px`;
+  ambientCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const targetCount = Math.max(16, Math.floor((w * h) / 42000));
+  ambientNodes = Array.from({ length: targetCount }, () => ({
+    x: Math.random() * w,
+    y: Math.random() * h,
+    vx: (Math.random() - 0.5) * 0.45,
+    vy: (Math.random() - 0.5) * 0.45,
+    r: 1 + Math.random() * 2.2,
+  }));
+}
+
+function drawAmbientFrame() {
+  if (!ambientCanvas || !ambientCtx) return;
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const pal = ambientPalette();
+
+  ambientCtx.clearRect(0, 0, w, h);
+  ambientCtx.globalCompositeOperation = "source-over";
+
+  ambientNodes.forEach((n) => {
+    n.x += n.vx;
+    n.y += n.vy;
+    if (n.x < -20) n.x = w + 20;
+    if (n.x > w + 20) n.x = -20;
+    if (n.y < -20) n.y = h + 20;
+    if (n.y > h + 20) n.y = -20;
+  });
+
+  for (let i = 0; i < ambientNodes.length; i += 1) {
+    for (let j = i + 1; j < ambientNodes.length; j += 1) {
+      const a = ambientNodes[i];
+      const b = ambientNodes[j];
+      const dx = a.x - b.x;
+      const dy = a.y - b.y;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (d > 130) continue;
+      ambientCtx.strokeStyle = pal.line;
+      ambientCtx.lineWidth = (1 - d / 130) * 1.2;
+      ambientCtx.beginPath();
+      ambientCtx.moveTo(a.x, a.y);
+      ambientCtx.lineTo(b.x, b.y);
+      ambientCtx.stroke();
+    }
+  }
+
+  ambientNodes.forEach((n, idx) => {
+    const g = ambientCtx.createRadialGradient(n.x, n.y, 0, n.x, n.y, 18 + n.r * 2);
+    g.addColorStop(0, idx % 2 ? pal.glowA : pal.glowB);
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ambientCtx.fillStyle = g;
+    ambientCtx.beginPath();
+    ambientCtx.arc(n.x, n.y, 18 + n.r * 2, 0, Math.PI * 2);
+    ambientCtx.fill();
+
+    ambientCtx.fillStyle = idx % 2 ? pal.dotA : pal.dotB;
+    ambientCtx.beginPath();
+    ambientCtx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+    ambientCtx.fill();
+  });
+
+  requestAnimationFrame(drawAmbientFrame);
+}
+
+function initAmbientBackground() {
+  if (!ambientCanvas) return;
+  ambientCtx = ambientCanvas.getContext("2d");
+  if (!ambientCtx) return;
+  ambientResize();
+  drawAmbientFrame();
+  window.addEventListener("resize", ambientResize);
 }
 
 window.addEventListener("mousemove", (e) => {
@@ -1236,6 +1489,9 @@ canvas.addEventListener("drop", async (e) => {
 
 document.querySelectorAll(".tool[data-type]").forEach((btn) => btn.addEventListener("click", () => addElement(btn.dataset.type)));
 templateButtons.forEach((btn) => btn.addEventListener("click", () => addTemplate(btn.dataset.template)));
+addPageBtn?.addEventListener("click", addPage);
+duplicatePageBtn?.addEventListener("click", duplicateCurrentPage);
+deletePageBtn?.addEventListener("click", deleteCurrentPage);
 
 uploadImageBtn?.addEventListener("click", () => {
   imageUploadInput.dataset.mode = "add";
@@ -1328,5 +1584,6 @@ if (!loadProject(false)) {
   addElement("text");
 }
 
+initAmbientBackground();
 render();
 resetHistory();
