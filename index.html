@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FluxBuilder - Frontend Site Constructor</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="bg-orb orb-a"></div>
+    <div class="bg-orb orb-b"></div>
+    <div class="bg-orb orb-c"></div>
+    <div class="noise"></div>
+
+    <header class="topbar glass">
+      <div>
+        <p class="eyebrow">Frontend Prototype</p>
+        <h1>FluxBuilder</h1>
+      </div>
+      <div class="topbar-actions">
+        <button id="previewBtn" class="btn btn-soft">Preview</button>
+        <button id="exportBtn" class="btn btn-main">Export HTML/CSS/JS</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <aside class="panel glass">
+        <h2>Elements</h2>
+        <div class="tool-grid">
+          <button class="tool" data-type="shape">Shape</button>
+          <button class="tool" data-type="button">Button</button>
+          <button class="tool" data-type="text">Text</button>
+          <button class="tool" data-type="widget">Widget</button>
+        </div>
+        <p class="hint">Клик по элементу на холсте для редактирования. Перетаскивание мышью работает.</p>
+      </aside>
+
+      <section class="canvas-wrap glass">
+        <div class="canvas-head">
+          <h2>Canvas</h2>
+          <button id="clearBtn" class="btn btn-soft small">Clear</button>
+        </div>
+        <div id="canvas" class="canvas" aria-label="Рабочий холст"></div>
+      </section>
+
+      <aside class="panel glass">
+        <h2>Inspector</h2>
+        <div id="inspector" class="inspector empty">
+          Выберите элемент на холсте
+        </div>
+      </aside>
+    </main>
+
+    <section class="export glass">
+      <div class="export-head">
+        <h2>Generated Code</h2>
+        <button id="copyBtn" class="btn btn-main small">Copy Active Tab</button>
+      </div>
+      <div class="tabs">
+        <button class="tab active" data-tab="html">HTML</button>
+        <button class="tab" data-tab="css">CSS</button>
+        <button class="tab" data-tab="js">JS</button>
+      </div>
+      <pre id="codeView" class="code"></pre>
+    </section>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
